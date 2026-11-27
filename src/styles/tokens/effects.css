@@ -1,0 +1,15 @@
+/* GENERATED FROM CityPooling-App - do not edit manually */
+:root {
+  --cp-shadow-card: 0px 4px 10px 3px rgba(0, 0, 0, 0.20);
+  --cp-shadow-sm: 0px 1px 3px 0px rgba(15, 17, 19, 0.10);
+  --cp-shadow-sheet: 0px -4px 16px 0px rgba(15, 17, 19, 0.12);
+  --cp-shadow-fab: 0px 4px 12px 0px rgba(238, 139, 96, 0.40);
+
+  --cp-border-width: 1px;
+
+  --cp-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --cp-ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --cp-dur-fast: 200ms;
+  --cp-dur-base: 300ms;
+  --cp-dur-fade: 600ms;
+}

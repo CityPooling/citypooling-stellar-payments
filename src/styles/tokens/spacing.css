@@ -1,0 +1,25 @@
+/* GENERATED FROM CityPooling-App - do not edit manually */
+:root {
+  --cp-space-1: 4px;
+  --cp-space-2: 8px;
+  --cp-space-3: 12px;
+  --cp-space-4: 16px;
+  --cp-space-5: 20px;
+  --cp-space-6: 24px;
+  --cp-space-8: 32px;
+  --cp-space-10: 40px;
+  --cp-space-12: 48px;
+
+  --cp-radius-input: 5px;
+  --cp-radius-sm: 8px;
+  --cp-radius-button: 12px;
+  --cp-radius-md: 12px;
+  --cp-radius-lg: 16px;
+  --cp-radius-sheet: 20px;
+  --cp-radius-pill: 999px;
+
+  --cp-screen-gutter: 16px;
+  --cp-max-content-width: 480px;
+  --cp-touch-target: 44px;
+  --cp-navbar-height: 64px;
+}

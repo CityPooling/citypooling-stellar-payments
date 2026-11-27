@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "../styles/tokens/colors.css";
+@import "../styles/tokens/typography.css";
+@import "../styles/tokens/spacing.css";
+@import "../styles/tokens/effects.css";
+
+@theme inline {
+  --font-sans: var(--font-inter), var(--cp-font-sans);
+
+  --color-brand-red: var(--cp-brand-red);
+  --color-brand-orange: var(--cp-brand-orange);
+  --color-action: var(--cp-action);
+  --color-action-hover: var(--cp-action-hover);
+  --color-action-disabled: var(--cp-disabled-action);
+  --color-selected: var(--cp-selected);
+  --color-selected-fill: var(--cp-selected-fill);
+  --color-secondary: var(--cp-secondary);
+  --color-alternate: var(--cp-alternate);
+  --color-cream: var(--cp-alternate-2);
+  --color-peach: var(--cp-accent-1);
+
+  --color-ink: var(--cp-text-primary);
+  --color-ink-muted: var(--cp-text-secondary);
+  --color-icon: var(--cp-icon-gray);
+
+  --color-canvas: var(--cp-bg-primary);
+  --color-surface: var(--cp-bg-secondary);
+  --color-line: var(--cp-line);
+
+  --color-success: var(--cp-success);
+  --color-warning: var(--cp-warning);
+  --color-error: var(--cp-error);
+  --color-info: var(--cp-info);
+  --color-driver: var(--cp-driver-blue);
+  --color-bg-blue: var(--cp-bg-blue);
+  --color-bg-green: var(--cp-bg-green);
+  --color-bg-gray: var(--cp-bg-gray);
+
+  --radius-input: var(--cp-radius-input);
+  --radius-button: var(--cp-radius-button);
+  --radius-card: var(--cp-radius-lg);
+  --radius-sheet: var(--cp-radius-sheet);
+
+  --shadow-card: var(--cp-shadow-card);
+  --shadow-soft: var(--cp-shadow-sm);
+  --shadow-sheet: var(--cp-shadow-sheet);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+.phone * {
+  scrollbar-width: none;
+}
+
+.phone *::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  background: #e7ebef;
+  color: var(--cp-text-primary);
+  font-family: var(--font-inter), var(--cp-font-sans);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,0 +1,44 @@
+/* ===========================================================================
+   CityPooling — Typography tokens
+   Mirrors the FlutterFlow MobileTypography scale (Inter). Sizes are the mobile
+   values — the app's primary surface is a phone.
+   =========================================================================== */
+:root {
+  --cp-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* weights */
+  --cp-fw-regular: 400;   /* @kind font */
+  --cp-fw-medium: 500;    /* @kind font */
+  --cp-fw-semibold: 600;  /* @kind font */
+  --cp-fw-bold: 700;      /* @kind font */
+
+  /* --- Display (page heroes, "¡Bienvenido!") --- */
+  --cp-display-lg-size: 40px;  --cp-display-lg-weight: 700;
+  --cp-display-md-size: 32px;  --cp-display-md-weight: 700;
+  --cp-display-sm-size: 28px;  --cp-display-sm-weight: 600;
+
+  /* --- Headlines (section titles) --- */
+  --cp-headline-lg-size: 24px; --cp-headline-lg-weight: 600;
+  --cp-headline-md-size: 22px; --cp-headline-md-weight: 600;
+  --cp-headline-sm-size: 20px; --cp-headline-sm-weight: 500;
+
+  /* --- Titles (card headers, list rows) --- */
+  --cp-title-lg-size: 18px;    --cp-title-lg-weight: 500;
+  --cp-title-md-size: 16px;    --cp-title-md-weight: 500;
+  --cp-title-sm-size: 14px;    --cp-title-sm-weight: 500;
+  --cp-bottomsheet-title-size: 22px; --cp-bottomsheet-title-weight: 700;
+
+  /* --- Body --- */
+  --cp-body-lg-size: 16px;     --cp-body-lg-weight: 400;
+  --cp-body-md-size: 15px;     --cp-body-md-weight: 400;
+  --cp-body-sm-size: 14px;     --cp-body-sm-weight: 400;
+
+  /* --- Labels (chips, captions, buttons) --- */
+  --cp-label-lg-size: 14px;    --cp-label-lg-weight: 500;
+  --cp-label-md-size: 12px;    --cp-label-md-weight: 500;
+  --cp-label-sm-size: 10px;    --cp-label-sm-weight: 500;
+
+  --cp-line-tight: 1.15;    /* @kind other */
+  --cp-line-normal: 1.4;    /* @kind other */
+  --cp-line-relaxed: 1.55;  /* @kind other */
+}
