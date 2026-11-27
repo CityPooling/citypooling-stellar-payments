@@ -1,0 +1,80 @@
+/* ===========================================================================
+   CityPooling — Color tokens
+   Sourced verbatim from lib/flutter_flow/city_pooling_theme.dart (LightModeTheme)
+   =========================================================================== */
+:root {
+  /* --- Brand --- */
+  --cp-brand-red: #FA1836;      /* "City" wordmark, waypoints, brandColor1 */
+  --cp-brand-orange: #FF9811;   /* "Pooling" wordmark, brandColor2 */
+  /* Primary action = the brand teal-green. (The FlutterFlow theme names
+     #EE8B60 "primary", but the product's primary action color is the teal;
+     the orange is kept below as a brand accent.) */
+  --cp-primary: #269E85;        /* primary action / CTA — teal-green */
+  --cp-primary-hover: #1F8C75;
+  --cp-secondary: #262D34;      /* dark slate — nav bar, dark surfaces */
+  --cp-tertiary: #269E85;       /* same teal — community accent */
+  --cp-tertiary-hover: #1F8C75;
+  --cp-accent-orange: #EE8B60;       /* warm brand accent (legacy "primary") */
+  --cp-accent-orange-hover: #D9744C;
+  --cp-accent-orange-soft: rgba(238, 139, 96, 0.08); /* selected-chip fill */
+  --cp-disabled-action: #B8E0D2;     /* disabled teal CTA fill (real app) */
+  --cp-alternate: #B8E6E0;      /* light teal */
+  --cp-alternate-2: #FAF4E9;    /* warm cream */
+  --cp-accent-1: #F0B393;       /* soft peach */
+
+  /* --- Text --- */
+  --cp-text-primary: #0F1113;
+  --cp-text-secondary: #57636C;
+  --cp-text-on-dark: #FFFFFF;
+  --cp-icon-gray: #8B97A2;
+
+  /* --- Surfaces --- */
+  --cp-bg-primary: #F1F4F8;        /* app canvas / page background */
+  --cp-bg-secondary: #FFFFFF;      /* cards, sheets */
+  --cp-nav-bar: #262D34;
+  --cp-line: #E0E3E7;              /* hairline borders / dividers */
+  --cp-accent-3: #E0E0E0;
+  --cp-accent-4: #EEEEEE;
+
+  /* --- Semantic / status --- */
+  --cp-success: #059669;
+  --cp-warning: #FFC107;
+  --cp-error: #DF3F3F;
+  --cp-info: #3A87C5;
+  --cp-info-accent: #2563EB;
+  --cp-driver-blue: #2D7FF9;     /* avatar driver-role badge */
+  --cp-nav-active: var(--cp-accent-orange); /* active bottom-nav tab */
+
+  /* trip lifecycle status colors */
+  --cp-status-creado: #2FBA9B;    /* created */
+  --cp-status-espera: #EE8B60;    /* waiting */
+  --cp-status-activo: #04A24C;    /* active */
+
+  /* tinted status backgrounds */
+  --cp-bg-blue: #DBEAFE;
+  --cp-bg-green: #D1FAE5;
+  --cp-bg-gray: #E5E7EB;
+
+  /* --- Gradient stops --- */
+  --cp-gradient-1: #FFFFFF;   /* onboarding top */
+  --cp-gradient-2: #EED19F;   /* onboarding mid (warm sand) */
+  --cp-gradient-3: #87DAC8;   /* onboarding bottom (mint) */
+
+  /* --- Composed gradients --- */
+  --cp-brand-gradient: linear-gradient(135deg, var(--cp-brand-red) 0%, var(--cp-brand-orange) 100%);
+  --cp-onboarding-gradient: linear-gradient(180deg, var(--cp-gradient-1) 0%, var(--cp-gradient-2) 50%, var(--cp-gradient-3) 100%);
+
+  /* --- Semantic aliases (use these in product UI) --- */
+  --cp-surface: var(--cp-bg-secondary);
+  --cp-surface-sunken: var(--cp-bg-primary);
+  --cp-border: var(--cp-line);
+  --cp-action: var(--cp-primary);
+  --cp-action-hover: var(--cp-primary-hover);
+  --cp-community: var(--cp-tertiary);
+  --cp-input-fill: var(--cp-bg-primary);
+  --cp-input-border-focus: var(--cp-primary);
+  /* selection emphasis: real app highlights chosen options in orange */
+  --cp-selected: var(--cp-accent-orange);
+  --cp-selected-fill: var(--cp-accent-orange-soft);
+  --cp-selected-border-rest: var(--cp-alternate);
+}
