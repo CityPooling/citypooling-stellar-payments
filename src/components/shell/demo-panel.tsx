@@ -6,6 +6,7 @@ import { RotateCcw } from "lucide-react";
 import type { Role } from "@/domain/types";
 import { fullName } from "@/lib/format";
 import { servicesMode } from "@/services";
+import { useStellarMode } from "@/services/stellar/use-stellar-mode";
 import { selectCurrentUser, useDemoStore } from "@/store/demo-store";
 
 const ROLES: { id: Role; label: string }[] = [
@@ -20,6 +21,7 @@ export function DemoPanel({ className = "" }: { className?: string }) {
   const setRole = useDemoStore((s) => s.setRole);
   const reset = useDemoStore((s) => s.reset);
   const user = useDemoStore(selectCurrentUser);
+  const stellar = useStellarMode();
 
   function changeRole(next: Role) {
     setRole(next);
@@ -55,7 +57,16 @@ export function DemoPanel({ className = "" }: { className?: string }) {
         <p className="font-medium">Servicios</p>
         <p className="text-ink-muted">
           Modo <span className="font-mono font-semibold text-ink">{servicesMode}</span>
+          {stellar.enabled && (
+            <>
+              {" · backend "}
+              <span className="font-mono font-semibold text-ink">{stellar.backend ?? "…"}</span>
+            </>
+          )}
         </p>
+        {stellar.enabled && stellar.backend === "mock" && (
+          <p className="text-xs text-error">Sin TRUSTLESS_WORK_API_KEY: escrow simulado (no on-chain).</p>
+        )}
         <Link href="/dev/servicios" className="text-action hover:underline">
           Probar servicios →
         </Link>
