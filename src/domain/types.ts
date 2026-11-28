@@ -163,6 +163,8 @@ export type DisputeReason =
   | "pasajero_no_se_presento"
   | "ruta_distinta"
   | "cobro_incorrecto"
+  /** Reembolso de una reserva fondeada que se canceló o rechazó (live: Trustless Work no tiene refund directo). */
+  | "cancelacion"
   | "otro";
 
 export type DisputeStatus = "abierta" | "en_revision" | "resuelta";

@@ -6,7 +6,7 @@ Esta app es una réplica web de la UI de CityPooling con datos mock, hecha para 
 
 **Demo en vivo: https://citypooling-stellar-payments.vercel.app**
 
-Abrila desde el celular o en una ventana angosta. Corre en modo mock: las transacciones son simuladas y no se mueve dinero real. Cada visitante arranca con su propio estado, guardado en su navegador.
+Abrila desde el celular o en una ventana angosta. Corre live sobre Stellar testnet: la wallet es real (Varial/Freighter, xBull, Albedo, Cosmos Pay Wallet, …), los escrows son contratos de Trustless Work y las recargas son links de pago de Cosmos Pay. Es testnet: no se mueve dinero real. Los perfiles y viajes publicados son de ejemplo; reservas, escrows y disputas se crean on-chain desde la app.
 
 - [docs/CONTEXTO_CITYPOOLING.md](docs/CONTEXTO_CITYPOOLING.md): qué es CityPooling, cómo maneja la plata hoy, cómo está construido y qué busca la integración. Empezá por acá.
 - [docs/HANDOFF.md](docs/HANDOFF.md): qué implementar para Stellar, dónde lo llama la UI y el guion de la demo.
@@ -46,7 +46,7 @@ npx vercel deploy --prod
 La primera vez en una máquina nueva, la CLI pregunta a qué proyecto vincular la carpeta: elegí el proyecto existente `citypooling-stellar-payments`. El vínculo queda en `.vercel/`, que está en `.gitignore`.
 
 - **Usá `--prod`.** Sin esa opción, Vercel genera un deploy de preview con otro link, y los previews de este proyecto piden iniciar sesión en Vercel: el jurado no podría abrirlos.
-- **Modo testnet.** Para mostrar escrows reales en Stellar testnet, cargá en Vercel (Settings → Environment Variables) `NEXT_PUBLIC_SERVICES=stellar` y las claves de `.env.example` (`TRUSTLESS_WORK_API_KEY`, `PLATFORM_ADDRESS`, etc.), y volvé a desplegar. Las claves son secretos del servidor: nunca con prefijo `NEXT_PUBLIC_`.
+- **Variables de entorno.** La app es live por defecto. Cargá en Vercel (Settings → Environment Variables) las de `.env.example`: como mínimo `TRUSTLESS_WORK_API_KEY`, `PLATFORM_ADDRESS` y `COSMOS_PAY_API_KEY`, y volvé a desplegar. Si falta alguna, el panel de demo lo avisa y la operación que la necesita falla con un mensaje claro (no se simula nada). Las claves son secretos del servidor: nunca con prefijo `NEXT_PUBLIC_`. Si quedó cargada `NEXT_PUBLIC_SERVICES=mock` de antes, borrala.
 - **Volver atrás.** Desde el dashboard del proyecto (Deployments → un deploy anterior → Promote to Production), o con `npx vercel rollback`.
 
 ## Dónde se integra Stellar
@@ -65,11 +65,11 @@ Las pantallas solo hablan con `services`, nunca con los mocks. Las cuatro
 interfaces ya están implementadas en `src/services/stellar/` (Trustless Work,
 Stellar Wallets Kit y Cosmos Pay). Para usarlas:
 
-1. Copiar `.env.example` a `.env.local` y poner `NEXT_PUBLIC_SERVICES=stellar`.
-2. Sin API keys, la capa corre en modo mock (fallback por defecto, marcado en el panel de demo y en `/dev/servicios`). Con `TRUSTLESS_WORK_API_KEY` y `COSMOS_PAY_API_KEY` pasa a testnet.
-3. Validar el ciclo completo en `/dev/servicios`, que recorre crear → fondear → completar → aprobar → liberar, más el camino de reembolso y el de disputa.
+1. Copiar `.env.example` a `.env.local` y completar las keys (`TRUSTLESS_WORK_API_KEY`, `PLATFORM_ADDRESS`, `COSMOS_PAY_API_KEY`).
+2. Sin keys no hay fallback a mock: conectar la wallet y ver el saldo andan igual, pero reservar, recargar y resolver disputas fallan diciendo qué falta. Para una demo sin red, `NEXT_PUBLIC_SERVICES=mock` (es lo que usan los tests).
+3. Para probar el ciclo hacen falta dos cuentas de testnet con XLM (Friendbot) y trustline de USDC: una para el pasajero y otra para el conductor. Conectá cada una desde Saldo, cambiando de rol en el panel de demo. Para resolver disputas, el admin conecta la cuenta de `PLATFORM_ADDRESS` (o `DISPUTE_RESOLVER_ADDRESS`).
 
-El ciclo de vida del escrow y los roles (pasajero aprueba, conductor recibe, CityPooling firma la liberación y resuelve disputas) están documentados en el plan.
+Roles del escrow: el pasajero aprueba y firma la liberación, el conductor marca el viaje hecho y recibe, CityPooling cobra la comisión y resuelve disputas (ver `src/services/stellar/roles.ts`).
 
 ## Stellar integration
 

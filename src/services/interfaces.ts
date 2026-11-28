@@ -12,6 +12,8 @@ import type {
 export interface WalletConnection {
   address: StellarAddress;
   walletName: string;
+  /** App de wallet usada (productId del módulo de Stellar Wallets Kit). Solo en live. */
+  walletId?: string;
 }
 
 export interface WalletService {

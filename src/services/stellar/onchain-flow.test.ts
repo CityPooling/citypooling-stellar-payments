@@ -9,10 +9,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Booking } from "@/domain/types";
 import { PLATFORM_ADDRESS, USER_IDS } from "@/mocks/fixtures";
 import { useDemoStore } from "@/store/demo-store";
-import { StellarDisputeService } from "./dispute-service";
-import { StellarEscrowService } from "./escrow-service";
+import { netFeeRate, StellarDisputeService } from "./dispute-service";
+import { StellarEscrowService, TW_PROTOCOL_FEE } from "./escrow-service";
 import type { StellarRuntime } from "./runtime";
-import { makeRuntime } from "./test-support";
+import { connectAllWallets, makeRuntime, stubHorizonWithUsdc } from "./test-support";
 import { MockTrustlessWorkClient } from "./trustless-work/mock-client";
 import { MockSignerWallet } from "./wallet";
 
@@ -21,6 +21,10 @@ const userById = (id: string) => state().users.find((u) => u.id === id)!;
 const balance = (address: string) => state().balances[address] ?? 0;
 const passenger = () => userById(USER_IDS.pasajera);
 const driver = () => userById(USER_IDS.conductor);
+/** Lo que responde el stub de Horizon (stubHorizonWithUsdc) para cualquier cuenta. */
+const HORIZON_USDC = 1000;
+const txOf = (address: string, type: string) =>
+  state().transactions.find((t) => t.address === address && t.type === type);
 
 function newBooking(overrides: Partial<Booking> = {}): Booking {
   const trip = state().trips.find((t) => t.id === "t_manana_martin")!;
@@ -71,15 +75,16 @@ async function createdEscrowId(rt: StellarRuntime) {
   return data.id;
 }
 
-beforeEach(() => state().reset());
+beforeEach(() => {
+  state().reset();
+  connectAllWallets();
+  return stubHorizonWithUsdc();
+});
 
 describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
   it("recorre create -> fund -> complete -> approve -> release firmando y enviando", async () => {
     const rt = testnetRuntime();
     const { escrow } = services(rt);
-    const passengerBefore = balance(passenger().stellarAddress);
-    const driverBefore = balance(driver().stellarAddress);
-    const platformBefore = balance(PLATFORM_ADDRESS);
 
     const escrowId = await createdEscrowId(rt);
     // El deploy pasó por el cliente de Trustless Work: el contractId tiene pinta real.
@@ -87,7 +92,10 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     expect(state().escrows[escrowId].status).toBe("creado");
 
     await escrow.fund(escrowId);
-    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65, 7);
+    // En live el saldo de una wallet real sale de Horizon, no de una resta local
+    // (el stub de Horizon responde 1000 USDC).
+    expect(balance(passenger().stellarAddress)).toBe(HORIZON_USDC);
+    expect(txOf(passenger().stellarAddress, "escrow_fondeo")?.amount).toBeCloseTo(-1.65, 7);
     expect(state().escrows[escrowId].status).toBe("fondeado");
 
     await escrow.markCompleted(escrowId);
@@ -102,8 +110,16 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
       "aprobado",
       "liberado",
     ]);
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.5, 7);
-    expect(balance(PLATFORM_ADDRESS)).toBeCloseTo(platformBefore + 0.15, 7);
+    // La comisión es la que cobra el contrato con el porcentaje redondeado que se
+    // le manda (9,09% de 1,65 = 0,149985), y además va el 0,3% de Trustless Work.
+    const platformFee = (1.65 * 9.09) / 100;
+    expect(state().escrows[escrowId].platformFee).toBeCloseTo(platformFee, 7);
+    expect(txOf(driver().stellarAddress, "escrow_liberacion")?.amount).toBeCloseTo(
+      1.65 - platformFee - 1.65 * TW_PROTOCOL_FEE,
+      6,
+    );
+    expect(balance(driver().stellarAddress)).toBe(HORIZON_USDC);
+    expect(balance(PLATFORM_ADDRESS)).toBe(HORIZON_USDC);
 
     // El estado del cliente de Trustless Work coincide con la proyección.
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
@@ -123,8 +139,6 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
   it("resuelve una disputa repartiendo y liberando on-chain", async () => {
     const rt = testnetRuntime();
     const { escrow, disputes } = services(rt);
-    const driverBefore = balance(driver().stellarAddress);
-    const passengerBefore = balance(passenger().stellarAddress);
 
     const escrowId = await createdEscrowId(rt);
     await escrow.fund(escrowId);
@@ -137,17 +151,25 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     });
     expect(state().escrows[escrowId].status).toBe("en_disputa");
 
+    // En live el reparto suma el total del escrow; el contrato descuenta comisiones.
+    await expect(
+      disputes.resolve({ disputeId: dispute.id, passengerAmount: 1, driverAmount: 0.5, note: "" }),
+    ).rejects.toThrow("tiene que sumar el total");
+
     await disputes.resolve({
       disputeId: dispute.id,
-      passengerAmount: 1,
-      driverAmount: 0.5,
+      passengerAmount: 1.1,
+      driverAmount: 0.55,
       note: "Reparto on-chain",
     });
 
     expect(state().escrows[escrowId].status).toBe("resuelto");
-    // Pasajero: -1.65 (fondeo) +1 (reparto). Conductor: +0.5.
-    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65 + 1, 7);
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 0.5, 7);
+    const keep = 1 - netFeeRate(state().escrows[escrowId].platformFee, 1.65);
+    // Cada parte recibe su reparto neto de comisiones; el saldo lo dice Horizon.
+    expect(txOf(passenger().stellarAddress, "resolucion_disputa")?.amount).toBeCloseTo(1.1 * keep, 6);
+    expect(txOf(driver().stellarAddress, "resolucion_disputa")?.amount).toBeCloseTo(0.55 * keep, 6);
+    expect(balance(passenger().stellarAddress)).toBe(HORIZON_USDC);
+    expect(balance(driver().stellarAddress)).toBe(HORIZON_USDC);
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
     expect(onChain.flags?.resolved).toBe(true);
   });

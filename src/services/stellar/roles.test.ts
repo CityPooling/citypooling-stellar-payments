@@ -23,10 +23,11 @@ describe("buildEscrowRoles (mapeo del scaffold)", () => {
     expect(roles.receiver).toBe(DRIVER);
   });
 
-  it("mapea CityPooling como release signer, dispute resolver y plataforma", () => {
-    // El scaffold (docs/CONTEXTO_CITYPOOLING.md) pone a CityPooling como release
-    // signer, a diferencia del brief que sugería al pasajero.
-    expect(roles.releaseSigner).toBe(PLATFORM);
+  it("el pasajero firma la liberación (puede hacerlo desde su propia wallet)", () => {
+    expect(roles.releaseSigner).toBe(PASSENGER);
+  });
+
+  it("mapea CityPooling como dispute resolver y plataforma", () => {
     expect(roles.disputeResolver).toBe(DISPUTE);
     expect(roles.platformAddress).toBe(PLATFORM);
   });

@@ -3,6 +3,7 @@
  * test en sí). Arma runtimes de prueba y wallets pass-through.
  */
 
+import { useDemoStore } from "@/store/demo-store";
 import {
   DEFAULT_TESTNET_USDC_ISSUER,
   EXPLORER_BASE,
@@ -18,6 +19,40 @@ import { MockTrustlessWorkClient } from "./trustless-work/mock-client";
 import type { SignerWallet } from "./wallet";
 
 export const USDC_ISSUER = DEFAULT_TESTNET_USDC_ISSUER;
+
+/**
+ * Simula que todos los usuarios de la demo conectaron su wallet con la dirección
+ * de su fixture. Los flujos testnet exigen partes con wallet conectada.
+ */
+/**
+ * Reemplaza fetch para que las consultas a Horizon respondan una cuenta con
+ * trustline de USDC y saldo de sobra (los flujos testnet chequean eso antes de
+ * desplegar). Devuelve la función para restaurar el fetch original.
+ */
+export function stubHorizonWithUsdc(balance = "1000"): () => void {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("horizon")) throw new Error(`fetch inesperado en test: ${url}`);
+    return new Response(
+      JSON.stringify({
+        balances: [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_ISSUER, balance }],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+}
+
+export function connectAllWallets(): void {
+  useDemoStore.setState((s) => ({
+    walletByUser: Object.fromEntries(
+      s.users.map((u) => [u.id, { address: u.stellarAddress, walletName: "test" }]),
+    ),
+  }));
+}
 
 /** Wallet que firma cualquier XDR (para tests de armado de payload). */
 export class AnyXdrWallet implements SignerWallet {

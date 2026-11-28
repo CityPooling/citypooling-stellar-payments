@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import type { User } from "@/domain/types";
 import { formatArs, formatUsdc } from "@/lib/format";
-import { useBalance, useCurrentUser } from "@/data/hooks";
+import { useCurrentUser, useWalletAddress, useWalletBalance } from "@/data/hooks";
 import { TxProgress, type TxFlow, type TxStep } from "@/components/tx/tx-progress";
 import { Button } from "@/components/ui/button";
 import { Screen } from "@/components/ui/screen";
@@ -32,7 +32,7 @@ export function AmountForm({
 }) {
   const router = useRouter();
   const user = useCurrentUser();
-  const balance = useBalance(user.stellarAddress);
+  const balance = useWalletBalance(useWalletAddress(user)).balance ?? 0;
   const [raw, setRaw] = useState("");
   const [flow, setFlow] = useState<TxFlow | null>(null);
 

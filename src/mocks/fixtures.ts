@@ -447,3 +447,20 @@ export function createSeed(): DemoData {
     balances,
   };
 }
+
+/**
+ * Seed para el modo live: perfiles, comunidad y viajes publicados (datos de la
+ * app, no de la red). Sin reservas, escrows, disputas, movimientos ni saldos: en
+ * live todo eso tiene que existir on-chain, y lo sembrado es inventado.
+ */
+export function createLiveSeed(): DemoData {
+  const seed = createSeed();
+  return {
+    ...seed,
+    bookings: [],
+    escrows: {},
+    disputes: {},
+    transactions: [],
+    balances: {},
+  };
+}

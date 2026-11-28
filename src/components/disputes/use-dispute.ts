@@ -1,6 +1,6 @@
 "use client";
 
-import { useDemoStore } from "@/store/demo-store";
+import { findUserByAddress, useDemoStore } from "@/store/demo-store";
 
 export function useDisputeContext(disputeId: string) {
   const dispute = useDemoStore((s) => s.disputes[disputeId]);
@@ -8,6 +8,7 @@ export function useDisputeContext(disputeId: string) {
   const booking = useDemoStore((s) => (dispute ? s.bookings.find((b) => b.id === dispute.bookingId) : undefined));
   const trip = useDemoStore((s) => (booking ? s.trips.find((t) => t.id === booking.tripId) : undefined));
   const users = useDemoStore((s) => s.users);
+  const walletByUser = useDemoStore((s) => s.walletByUser);
 
   if (!dispute || !escrow || !booking || !trip) return null;
 
@@ -18,6 +19,6 @@ export function useDisputeContext(disputeId: string) {
     trip,
     passenger: users.find((u) => u.id === booking.passengerId)!,
     driver: users.find((u) => u.id === trip.driverId)!,
-    openedBy: users.find((u) => u.stellarAddress === dispute.openedBy),
+    openedBy: findUserByAddress({ users, walletByUser }, dispute.openedBy),
   };
 }

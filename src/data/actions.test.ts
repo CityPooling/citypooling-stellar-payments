@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TxStep } from "@/components/tx/tx-progress";
 import { PLATFORM_ADDRESS, USER_IDS } from "@/mocks/fixtures";
+import { services } from "@/services";
 import { useDemoStore } from "@/store/demo-store";
 import {
   acceptBooking,
@@ -52,6 +53,39 @@ describe("cotización", () => {
 });
 
 describe("reserva", () => {
+  it("si falla la creación del escrow no queda una petición fantasma; Reintentar la recupera", async () => {
+    state().setRole("pasajero");
+    const seatsBefore = seatsLeft(trip(TRIP), state().bookings);
+    const { steps, bookingId } = requestSeatSteps(trip(TRIP), user(USER_IDS.pasajera), user(USER_IDS.conductor));
+    const create = steps.find((s) => s.label === "Creando el escrow de la reserva")!;
+    const spy = vi.spyOn(services.escrow, "create").mockRejectedValueOnce(new Error("El conductor todavía no conectó su wallet."));
+
+    await steps[0].run(); // conectar wallet
+    await expect(create.run()).rejects.toThrow("conductor");
+    expect(state().bookings.some((b) => b.id === bookingId)).toBe(false);
+    expect(seatsLeft(trip(TRIP), state().bookings)).toBe(seatsBefore);
+
+    spy.mockRestore();
+    await create.run(); // Reintentar
+    await steps[2].run();
+    expect(booking(bookingId).status).toBe("pendiente");
+    expect(state().escrows[booking(bookingId).escrowId!].status).toBe("fondeado");
+  });
+
+  it("si falla el fondeo, la petición no cuenta hasta que se fondee", async () => {
+    state().setRole("pasajero");
+    const { steps, bookingId } = requestSeatSteps(trip(TRIP), user(USER_IDS.pasajera), user(USER_IDS.conductor));
+    const spy = vi.spyOn(services.escrow, "fund").mockRejectedValueOnce(new Error("saldo insuficiente"));
+    await steps[0].run();
+    await steps[1].run();
+    await expect(steps[2].run()).rejects.toThrow("saldo insuficiente");
+    expect(booking(bookingId).status).toBe("cancelada");
+
+    spy.mockRestore();
+    await steps[2].run(); // Reintentar
+    expect(booking(bookingId).status).toBe("pendiente");
+  });
+
   it("conecta la wallet, crea y fondea el escrow", async () => {
     const valentina = user(USER_IDS.pasajera);
     const before = balance(valentina.stellarAddress);

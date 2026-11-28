@@ -13,7 +13,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { Card, EmptyState } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { refundBookingSteps } from "@/data/actions";
+import { refundBookingSteps, refundNeedsDispute } from "@/data/actions";
 import { useBooking, useEscrow, useTrip, useUsersById } from "@/data/hooks";
 import { numericDate, weekdayShort } from "@/lib/dates";
 import { fullName, shortAddress } from "@/lib/format";
@@ -46,7 +46,9 @@ export default function ReservaPage() {
       title: "Cancelando tu reserva",
       steps: refundBookingSteps(booking!, "cancelada"),
       successTitle: "Reserva cancelada",
-      successMessage: "Los fondos del escrow volvieron a tu wallet.",
+      successMessage: refundNeedsDispute(booking!)
+        ? "Pediste el reembolso: CityPooling lo resuelve desde el panel y los fondos vuelven a tu wallet (menos la comisión de servicio y el 0,3% de Trustless Work)."
+        : "Los fondos del escrow volvieron a tu wallet.",
     });
   }
 
@@ -89,7 +91,9 @@ export default function ReservaPage() {
                 <EscrowBadge status={escrow.status} />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-ink-muted">Total en escrow</span>
+                <span className="text-ink-muted">
+                  {escrow.status === "creado" && booking.status === "cancelada" ? "No se llegó a depositar" : "Total en escrow"}
+                </span>
                 <Money amount={escrow.amount} className="text-lg font-semibold" />
               </div>
               <a href={explorerAccountUrl(escrow.contractId)} target="_blank" rel="noreferrer" className="font-mono text-xs text-action">
@@ -157,6 +161,10 @@ function StatusBanner({
   else if (escrowStatus === "liberado") {
     text = `¡Listo! El pago se liberó a ${driverName}.`;
     tone = "bg-bg-green text-action";
+  } else if (status === "cancelada" && escrowStatus === "creado") {
+    // El escrow se creó pero el depósito no se hizo (falló o se canceló la firma).
+    text = "La reserva no se completó: el depósito en el escrow no se hizo y no se movió plata de tu wallet.";
+    tone = "bg-red-50 text-error";
   } else if (status === "rechazada") text = `${driverName} no pudo llevarte. Te devolvimos el total a tu wallet.`;
   else if (status === "cancelada") text = "Cancelaste la reserva. Te devolvimos el total a tu wallet.";
   else if (tripStatus === "finalizado" && escrowStatus === "completado") {

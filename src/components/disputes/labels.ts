@@ -6,6 +6,7 @@ export const REASON_LABEL: Record<DisputeReason, string> = {
   pasajero_no_se_presento: "El pasajero no se presentó",
   ruta_distinta: "El recorrido no fue el acordado",
   cobro_incorrecto: "El monto no es correcto",
+  cancelacion: "Reembolso por reserva cancelada o rechazada",
   otro: "Otro motivo",
 };
 

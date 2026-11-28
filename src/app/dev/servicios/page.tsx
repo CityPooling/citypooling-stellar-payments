@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import type { Booking, TxResult } from "@/domain/types";
 import { formatUsdc, shortAddress, shortHash, shortName } from "@/lib/format";
+import { useWalletAddress, useWalletBalance } from "@/data/hooks";
 import { USER_IDS } from "@/mocks/fixtures";
 import { services, servicesMode } from "@/services";
 import { useStellarMode } from "@/services/stellar/use-stellar-mode";
@@ -12,9 +13,13 @@ import { TopBar } from "@/components/ui/top-bar";
 
 const TRIP_ID = "t_manana_martin";
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 export default function ServiciosPage() {
   const users = useDemoStore((s) => s.users);
-  const balances = useDemoStore((s) => s.balances);
+  const walletByUser = useDemoStore((s) => s.walletByUser);
   const escrows = useDemoStore((s) => s.escrows);
   const disputes = useDemoStore((s) => s.disputes);
   const trips = useDemoStore((s) => s.trips);
@@ -27,6 +32,13 @@ export default function ServiciosPage() {
 
   const passenger = users.find((u) => u.id === USER_IDS.pasajera)!;
   const driver = users.find((u) => u.id === USER_IDS.conductor)!;
+  // En live operan las wallets conectadas de cada rol (la del fixture es inventada).
+  const passengerAddress = useWalletAddress(passenger);
+  const driverAddress = useWalletAddress(driver);
+  const passengerBalance = useWalletBalance(passengerAddress).balance ?? 0;
+  const driverBalance = useWalletBalance(driverAddress).balance ?? 0;
+  const live = servicesMode === "stellar";
+  const walletsReady = !live || (!!walletByUser[passenger.id] && !!walletByUser[driver.id]);
   const trip = trips.find((t) => t.id === TRIP_ID)!;
   const escrow = escrowId ? escrows[escrowId] : undefined;
   const dispute = escrow ? Object.values(disputes).find((d) => d.escrowId === escrow.id) : undefined;
@@ -62,13 +74,13 @@ export default function ServiciosPage() {
     addBooking(booking);
     return run(
       "escrow.create",
-      () => services.escrow.create({ booking, passengerAddress: passenger.stellarAddress, driverAddress: driver.stellarAddress }),
+      () => services.escrow.create({ booking, passengerAddress, driverAddress }),
       (r) => setEscrowId(r.data.id),
     );
   }
 
   const steps: { label: string; op: string; disabled: boolean; onClick: () => void }[] = [
-    { label: "1. Crear reserva + escrow", op: "escrow.create", disabled: !!escrow, onClick: createBookingAndEscrow },
+    { label: "1. Crear reserva + escrow", op: "escrow.create", disabled: !!escrow || !walletsReady, onClick: createBookingAndEscrow },
     { label: "2. Fondear (pasajero)", op: "escrow.fund", disabled: escrow?.status !== "creado", onClick: () => run("escrow.fund", () => services.escrow.fund(escrow!.id)) },
     { label: "3. Marcar completado (conductor)", op: "escrow.markCompleted", disabled: escrow?.status !== "fondeado", onClick: () => run("escrow.markCompleted", () => services.escrow.markCompleted(escrow!.id)) },
     { label: "4. Aprobar (pasajero)", op: "escrow.approve", disabled: escrow?.status !== "completado", onClick: () => run("escrow.approve", () => services.escrow.approve(escrow!.id)) },
@@ -81,7 +93,7 @@ export default function ServiciosPage() {
         run("disputes.open", () =>
           services.disputes.open({
             escrowId: escrow!.id,
-            openedBy: passenger.stellarAddress,
+            openedBy: escrow!.roles.approver,
             reason: "conductor_no_se_presento",
             description: "Prueba desde /dev/servicios",
             evidenceUrls: [],
@@ -92,13 +104,17 @@ export default function ServiciosPage() {
       label: "Resolver 50/50 (admin)", op: "disputes.resolve",
       disabled: !dispute || dispute.status === "resuelta",
       onClick: () => {
-        const half = Math.round(((escrow!.amount - escrow!.platformFee) / 2) * 100) / 100;
+        // Live: Trustless Work exige repartir el total del escrow (las comisiones
+        // las descuenta el contrato). El resto va al conductor para que sume exacto.
+        const distributable = live ? escrow!.amount : round2(escrow!.amount - escrow!.platformFee);
+        const passengerAmount = round2(distributable / 2);
+        const driverAmount = round2(distributable - passengerAmount);
         return run("disputes.resolve", () =>
-          services.disputes.resolve({ disputeId: dispute!.id, passengerAmount: half, driverAmount: half, note: "Reparto 50/50 de prueba" }),
+          services.disputes.resolve({ disputeId: dispute!.id, passengerAmount, driverAmount, note: "Reparto 50/50 de prueba" }),
         );
       },
     },
-    { label: "Recargar 10 USDC (pasajero)", op: "payments.topUp", disabled: false, onClick: () => run("payments.topUp", () => services.payments.topUp(passenger.stellarAddress, 10)) },
+    { label: "Recargar 10 USDC (pasajero)", op: "payments.topUp", disabled: !walletsReady, onClick: () => run("payments.topUp", () => services.payments.topUp(passengerAddress, 10)) },
   ];
 
   return (
@@ -123,21 +139,35 @@ export default function ServiciosPage() {
               </>
             ) : stellar.backend === "mock" ? (
               <>
-                Backend <span className="font-mono font-semibold">mock</span>: sin
-                TRUSTLESS_WORK_API_KEY. El escrow se simula en memoria, no hay transacciones reales.
+                Falta <span className="font-mono font-semibold">TRUSTLESS_WORK_API_KEY</span> en el
+                servidor: las operaciones de escrow van a fallar hasta que se configure.
               </>
+            ) : stellar.error ? (
+              `No se pudo leer la configuración del servidor: ${stellar.error}`
             ) : (
               "Leyendo configuración del backend…"
             )}
           </div>
         )}
 
+        {!walletsReady && (
+          <p className="rounded-input bg-cream px-3 py-2 text-xs text-ink">
+            En live cada rol opera con su wallet: conectá la de la pasajera y la del conductor desde Saldo
+            (cambiando de rol en el panel de demo) antes de crear el escrow.
+          </p>
+        )}
+
         <section className="grid grid-cols-2 gap-2">
-          {[passenger, driver].map((u) => (
+          {[
+            { u: passenger, address: passengerAddress, balance: passengerBalance },
+            { u: driver, address: driverAddress, balance: driverBalance },
+          ].map(({ u, address, balance }) => (
             <div key={u.id} className="rounded-button bg-surface p-3 shadow-soft">
               <p className="font-medium">{shortName(u)}</p>
-              <p className="font-mono text-xs text-ink-muted">{shortAddress(u.stellarAddress)}</p>
-              <p className="mt-1 font-semibold text-action">{formatUsdc(balances[u.stellarAddress] ?? 0)}</p>
+              <p className="font-mono text-xs text-ink-muted">
+                {live && !walletByUser[u.id] ? "wallet sin conectar" : shortAddress(address)}
+              </p>
+              <p className="mt-1 font-semibold text-action">{formatUsdc(balance)}</p>
             </div>
           ))}
         </section>

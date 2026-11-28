@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Screen } from "@/components/ui/screen";
 import { resolveDisputeSteps } from "@/data/actions";
 import { formatUsdc } from "@/lib/format";
+import { servicesMode } from "@/services";
+import { netFeeRate } from "@/services/stellar/dispute-service";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -19,7 +21,8 @@ function round2(n: number): number {
 export default function AdminDisputaPage() {
   const { disputeId } = useParams<{ disputeId: string }>();
   const ctx = useDisputeContext(disputeId);
-  const [passengerPct, setPassengerPct] = useState(50);
+  // Una disputa de cancelación es un pedido de reembolso: arranca todo al pasajero.
+  const [passengerPct, setPassengerPct] = useState(ctx?.dispute.reason === "cancelacion" ? 100 : 50);
   const [note, setNote] = useState("");
   const [flow, setFlow] = useState<TxFlow | null>(null);
 
@@ -32,9 +35,15 @@ export default function AdminDisputaPage() {
   }
 
   const { dispute, escrow, passenger, driver } = ctx;
-  const distributable = round2(escrow.amount - escrow.platformFee);
+  // Live: Trustless Work exige repartir el balance completo del escrow y el
+  // contrato descuenta las comisiones de cada parte. Mock: se reparte el neto.
+  const live = servicesMode === "stellar";
+  const distributable = live ? escrow.amount : round2(escrow.amount - escrow.platformFee);
   const passengerAmount = round2((distributable * passengerPct) / 100);
   const driverAmount = round2(distributable - passengerAmount);
+  const keep = live ? 1 - netFeeRate(escrow.platformFee, escrow.amount) : 1;
+  const passengerNet = round2(passengerAmount * keep);
+  const driverNet = round2(driverAmount * keep);
   const open = dispute.status !== "resuelta";
 
   function resolve() {
@@ -42,7 +51,7 @@ export default function AdminDisputaPage() {
       title: "Resolviendo la disputa",
       steps: resolveDisputeSteps(dispute.id, passengerAmount, driverAmount, note.trim()),
       successTitle: "Disputa resuelta",
-      successMessage: `${passenger.firstName} recibe ${formatUsdc(passengerAmount)} y ${driver.firstName} ${formatUsdc(driverAmount)}.`,
+      successMessage: `${passenger.firstName} recibe ${formatUsdc(passengerNet)} y ${driver.firstName} ${formatUsdc(driverNet)}.`,
     });
   }
 
@@ -66,7 +75,9 @@ export default function AdminDisputaPage() {
           <Card className="flex flex-col gap-4">
             <p className="text-lg font-semibold">Reparto del escrow</p>
             <p className="text-sm text-ink-muted">
-              Se reparten {formatUsdc(distributable)}. La comisión de {formatUsdc(escrow.platformFee)} queda para CityPooling.
+              {live
+                ? `Se reparten los ${formatUsdc(distributable)} del escrow. El contrato descuenta de cada parte la comisión de CityPooling y el 0,3% de Trustless Work; abajo ves lo que recibe cada uno. Firmás con la wallet de CityPooling.`
+                : `Se reparten ${formatUsdc(distributable)}. La comisión de ${formatUsdc(escrow.platformFee)} queda para CityPooling.`}
             </p>
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -98,11 +109,11 @@ export default function AdminDisputaPage() {
             <div className="grid grid-cols-2 gap-3 text-center">
               <div className="rounded-button bg-bg-blue p-3">
                 <p className="text-sm text-ink-muted">{passenger.firstName} (pasajero)</p>
-                <p className="text-xl font-bold">{formatUsdc(passengerAmount)}</p>
+                <p className="text-xl font-bold">{formatUsdc(passengerNet)}</p>
               </div>
               <div className="rounded-button bg-bg-green p-3">
                 <p className="text-sm text-ink-muted">{driver.firstName} (conductor)</p>
-                <p className="text-xl font-bold">{formatUsdc(driverAmount)}</p>
+                <p className="text-xl font-bold">{formatUsdc(driverNet)}</p>
               </div>
             </div>
             <textarea
