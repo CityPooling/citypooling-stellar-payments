@@ -155,6 +155,14 @@ export interface Transaction {
   txHash: string;
   bookingId?: string;
   escrowId?: string;
+  /**
+   * Solo recargas con Cosmos Pay en live: "pendiente" hasta que el pago llega a
+   * la red (no suma saldo), "acreditada" cuando Cosmos lo confirma, "fallida" si
+   * el link venció o se canceló. Sin status = movimiento ya acreditado.
+   */
+  status?: "pendiente" | "acreditada" | "fallida";
+  /** Link de pago de Cosmos Pay de una recarga (para pagarla desde otra wallet). */
+  payment?: { intentId: string; uri?: string; qr?: string };
 }
 
 export type DisputeReason =

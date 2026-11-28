@@ -42,6 +42,8 @@ export interface PaymentIntent {
   checkoutUrl: string;
   amount: string;
   destination: string;
+  /** Hash de la transacción que pagó el intent, cuando ya se pagó. */
+  txHash?: string;
   /** true cuando viene de un adaptador MOCK (nunca es un cobro real). */
   isMock: boolean;
 }

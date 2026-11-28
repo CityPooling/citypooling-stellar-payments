@@ -48,6 +48,11 @@ export interface EscrowService {
 export interface PaymentsService {
   /** Recarga USDC en la wallet del usuario (Cosmos Pay). */
   topUp(address: StellarAddress, amount: Usdc): Promise<TxResult<Transaction>>;
+  /**
+   * Consulta si una recarga pendiente ya se pagó y actualiza el movimiento
+   * (acreditada / fallida). Solo existe donde las recargas son links de pago.
+   */
+  refreshTopUp?(transactionId: string): Promise<Transaction>;
   withdraw(address: StellarAddress, amount: Usdc): Promise<TxResult<Transaction>>;
   listTransactions(address: StellarAddress): Promise<Transaction[]>;
 }

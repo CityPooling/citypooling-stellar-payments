@@ -29,6 +29,7 @@ interface CosmosPayIntentResponse {
   link?: string;
   amount?: string;
   destination?: string;
+  txHash?: string;
 }
 
 /** Body de POST /payment-intents/pay para cobrar en USDC (código + emisor de la red). */
@@ -161,6 +162,7 @@ export class CosmosPayProvider implements PaymentProvider {
       checkoutUrl: this.checkoutUrl(res.id, res.link),
       amount: res.amount ?? "",
       destination: res.destination ?? this.destination,
+      txHash: res.txHash,
       isMock: false,
     };
   }
