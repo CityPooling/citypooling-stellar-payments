@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { localIsoDay } from "@/lib/dates";
 import { createSeed, PLATFORM_ADDRESS } from "./fixtures";
 
 const STELLAR_ACCOUNT = /^G[A-Z2-7]{55}$/;
@@ -34,7 +35,7 @@ describe("fixtures", () => {
   });
 
   it("siembra viajes futuros para reservar", () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localIsoDay();
     const upcoming = seed.trips.filter((t) => t.status === "publicado" && t.date > today);
     expect(upcoming.length).toBeGreaterThanOrEqual(3);
   });

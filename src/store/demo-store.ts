@@ -39,7 +39,8 @@ export const useDemoStore = create<DemoState>()(
     }),
     {
       name: "cp-stellar-demo",
-      version: 1,
+      version: 2,
+      migrate: () => ({ ...createSeed(), ...initialSession }) as unknown as DemoState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
     },
