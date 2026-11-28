@@ -14,6 +14,40 @@ Abrila desde el celular o en una ventana angosta. Corre live sobre Stellar testn
 - [docs/HANDOFF.md](docs/HANDOFF.md): qué implementar para Stellar, dónde lo llama la UI y el guion de la demo.
 - [docs/PLAN_CLONACION_UI.md](docs/PLAN_CLONACION_UI.md): plan de trabajo de la demo (pantallas, fases y arquitectura).
 
+## Recorrido por la demo
+
+Capturas de https://citypooling-stellar.vercel.app del 28/11/2026. En escritorio se ven el teléfono y, a la izquierda, los **controles de demo**: cambian de rol (pasajero, conductor, admin), avisan qué configuración falta en el servidor y reinician el estado. No son parte de la app.
+
+**1. Inicio.** El pasajero elige a dónde va. El panel de demo avisa qué keys faltan en el servidor (hoy, Trustless Work y Cosmos Pay).
+
+<img src="docs/screenshots/01-inicio.png" alt="Inicio con el panel de demo" width="720">
+
+<table>
+<tr>
+<td width="33%"><b>2. Buscar.</b> Viajes publicados en la comunidad, con precio en USDC.<br><img src="docs/screenshots/02-buscar.png" alt="Buscar viaje" width="240"></td>
+<td width="33%"><b>3. Propuesta de viaje.</b> Recorrido, conductor y "Sumarse al viaje".<br><img src="docs/screenshots/03-propuesta-de-viaje.png" alt="Propuesta de viaje" width="240"></td>
+<td width="33%"><b>4. Reserva.</b> Costo, comisión y total que queda en escrow. Sin wallet conectada, lo primero que pide es conectarla.<br><img src="docs/screenshots/04-reserva-sin-wallet.png" alt="Hoja de reserva sin wallet" width="240"></td>
+</tr>
+</table>
+
+**5. Conectar la wallet.** Selector de Stellar Wallets Kit con Cosmos Pay Wallet, Varial (ex Freighter), xBull, Albedo, Rabet, LOBSTR y Hana. Las que no están instaladas muestran "Install". Al conectar, la app usa esa cuenta real para el saldo, el escrow y las firmas.
+
+<img src="docs/screenshots/05-selector-de-wallets.png" alt="Selector de wallets" width="720">
+
+<table>
+<tr>
+<td width="33%"><b>6. Saldo.</b> El saldo real de la cuenta conectada se lee de Horizon; sin wallet muestra "…", nunca un 0 inventado.<br><img src="docs/screenshots/06-saldo.png" alt="Saldo" width="240"></td>
+<td width="33%"><b>7. Cargar saldo.</b> Genera un link de pago de Cosmos Pay en USDC con destino la wallet del usuario.<br><img src="docs/screenshots/07-cargar-con-cosmos-pay.png" alt="Cargar con Cosmos Pay" width="240"></td>
+<td width="33%"><b>8. Vista del conductor.</b> Sus viajes publicados y las peticiones para aceptar o rechazar.<br><img src="docs/screenshots/08-conductor-viaje.png" alt="Viaje del conductor" width="240"></td>
+</tr>
+<tr>
+<td width="33%"><b>9. Panel interno (admin).</b> Disputas pendientes y fondos congelados. El admin resuelve conectando la wallet de CityPooling.<br><img src="docs/screenshots/09-admin-disputas.png" alt="Panel de disputas" width="240"></td>
+<td colspan="2"><b>10. Probar servicios.</b> Recorre el ciclo del escrow (crear, fondear, completar, aprobar, liberar, reembolsar, disputar) sin pasar por las pantallas. En live exige que la pasajera y el conductor tengan su wallet conectada.<br><img src="docs/screenshots/10-probar-servicios.png" alt="Probar servicios" width="480"></td>
+</tr>
+</table>
+
+Las capturas del ciclo on-chain (reserva fondeada, viaje, liberación y disputa resuelta con sus transacciones en el explorer) se suman cuando estén cargadas las keys de Trustless Work y Cosmos Pay de testnet.
+
 ## Cuentas de testnet de las pruebas
 
 Estas son las cuentas de Stellar testnet con las que se probó la demo. Se crearon el 28/11/2026, se fondearon con XLM por Friendbot y tienen la trustline de USDC de testnet (emisor `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Las claves públicas están también en [docs/testnet-accounts.json](docs/testnet-accounts.json). Las secretas no están en el repo: para importarlas en una wallet, pedíselas a quien las generó.
@@ -42,6 +76,7 @@ Resultado del 28/11/2026 sobre https://citypooling-stellar.vercel.app:
 | `PLATFORM_ADDRESS` cargada en el servidor | Pasa (cuenta de plataforma de la tabla) |
 | Las 3 cuentas existen en testnet con XLM y trustline de USDC | Pasan |
 | Selector de wallets en Chromium sobre producción | Pasa: lista Cosmos Pay Wallet, Varial (Freighter), xBull, Albedo, Rabet, LOBSTR y Hana, sin errores de consola |
+| Recorrido de 10 pantallas en Chromium sobre producción (ver [Recorrido por la demo](#recorrido-por-la-demo)) | Pasa, sin errores de consola |
 | Sin key, Trustless Work y Cosmos Pay responden un error que nombra la variable (no simulan) | Pasan (503) |
 | Ciclo de escrow on-chain (reserva, fondeo, viaje, aprobación, liberación y disputa) | Pendiente: falta `TRUSTLESS_WORK_API_KEY` en Vercel y USDC en la cuenta del pasajero |
 | Recarga con Cosmos Pay | Pendiente: falta una `COSMOS_PAY_API_KEY` de testnet (`dv_…`) válida |

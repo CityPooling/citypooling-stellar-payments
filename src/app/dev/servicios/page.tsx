@@ -35,8 +35,9 @@ export default function ServiciosPage() {
   // En live operan las wallets conectadas de cada rol (la del fixture es inventada).
   const passengerAddress = useWalletAddress(passenger);
   const driverAddress = useWalletAddress(driver);
-  const passengerBalance = useWalletBalance(passengerAddress).balance ?? 0;
-  const driverBalance = useWalletBalance(driverAddress).balance ?? 0;
+  // undefined = saldo desconocido (sin wallet en live, o leyendo): se muestra "…", no un 0 falso.
+  const passengerBalance = useWalletBalance(passengerAddress).balance;
+  const driverBalance = useWalletBalance(driverAddress).balance;
   const live = servicesMode === "stellar";
   const walletsReady = !live || (!!walletByUser[passenger.id] && !!walletByUser[driver.id]);
   const trip = trips.find((t) => t.id === TRIP_ID)!;
@@ -167,7 +168,7 @@ export default function ServiciosPage() {
               <p className="font-mono text-xs text-ink-muted">
                 {live && !walletByUser[u.id] ? "wallet sin conectar" : shortAddress(address)}
               </p>
-              <p className="mt-1 font-semibold text-action">{formatUsdc(balance)}</p>
+              <p className="mt-1 font-semibold text-action">{balance === undefined ? "…" : formatUsdc(balance)}</p>
             </div>
           ))}
         </section>

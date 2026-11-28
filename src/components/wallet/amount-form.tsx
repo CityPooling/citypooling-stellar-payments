@@ -32,7 +32,8 @@ export function AmountForm({
 }) {
   const router = useRouter();
   const user = useCurrentUser();
-  const balance = useWalletBalance(useWalletAddress(user)).balance ?? 0;
+  const wallet = useWalletBalance(useWalletAddress(user));
+  const balance = wallet.balance ?? 0;
   const [raw, setRaw] = useState("");
   const [flow, setFlow] = useState<TxFlow | null>(null);
 
@@ -84,7 +85,14 @@ export function AmountForm({
             </button>
           ))}
         </div>
-        <p className="text-center text-sm text-ink-muted">Saldo disponible: {formatUsdc(balance)}</p>
+        <p className="text-center text-sm text-ink-muted">
+          Saldo disponible:{" "}
+          {wallet.balance !== undefined
+            ? formatUsdc(balance)
+            : wallet.status === "disconnected"
+              ? "conectá tu wallet (se conecta al confirmar)"
+              : "…"}
+        </p>
         {limit !== undefined && amount > limit + 1e-9 && (
           <p className="text-center text-error">Podés extraer hasta {formatUsdc(limit)}.</p>
         )}
