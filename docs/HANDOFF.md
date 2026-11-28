@@ -84,7 +84,7 @@ El panel "Controles de demo" cambia entre pasajera (Valentina), conductor (Mart�
 
 ## 6. Deploy
 
-Es una app Next.js estándar sin backend: se deploya en Vercel importando el repo, sin configuración extra. Variables de entorno: las de `.env.example`.
+La demo está publicada en **https://citypooling-stellar-payments.vercel.app** (Vercel, modo mock). Cómo actualizarla, pasarla a testnet o volver atrás: sección "Deploy de la demo" del [README](../README.md#deploy-de-la-demo).
 
 ## 7. Preguntas abiertas
 
