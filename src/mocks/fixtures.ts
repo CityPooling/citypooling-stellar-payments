@@ -8,6 +8,7 @@ import type {
   Trip,
   User,
 } from "@/domain/types";
+import { localIsoDay } from "@/lib/dates";
 
 export const PLATFORM_ADDRESS = fakeAddress("citypooling-platform");
 
@@ -132,7 +133,7 @@ function isoDay(offsetDays: number): string {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
   d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+  return localIsoDay(d);
 }
 
 function isoAt(offsetDays: number, time: string): string {
@@ -250,6 +251,21 @@ export function createSeed(): DemoData {
 
   const bookings: Booking[] = [
     {
+      id: "b_joaquin_pendiente",
+      tripId: "t_manana_martin",
+      passengerId: USER_IDS.pasajero2,
+      pickup: places.estacionPilar,
+      dropoff: places.campus,
+      pickupTime: "08:14",
+      dropoffTime: "08:40",
+      tripCost: 1.5,
+      serviceFee: 0.15,
+      serviceFeeDiscountPct: 0,
+      status: "pendiente",
+      escrowId: "e_joaquin_pendiente",
+      createdAt: isoAt(0, "09:30"),
+    },
+    {
       id: "b_pasado_liberado",
       tripId: "t_pasado_martin",
       passengerId: USER_IDS.pasajera,
@@ -291,6 +307,20 @@ export function createSeed(): DemoData {
   });
 
   const escrows: Record<string, Escrow> = {
+    e_joaquin_pendiente: {
+      id: "e_joaquin_pendiente",
+      contractId: fakeAddress("contract-pendiente").replace(/^G/, "C"),
+      bookingId: "b_joaquin_pendiente",
+      amount: 1.65,
+      platformFee: 0.15,
+      roles: roles(USER_IDS.pasajero2, USER_IDS.conductor),
+      status: "fondeado",
+      createdAt: isoAt(0, "09:30"),
+      events: [
+        { type: "creado", at: isoAt(0, "09:30"), txHash: fakeHash("pen-1"), actor: PLATFORM_ADDRESS },
+        { type: "fondeado", at: isoAt(0, "09:31"), txHash: fakeHash("pen-2"), actor: addr(USER_IDS.pasajero2) },
+      ],
+    },
     e_pasado_liberado: {
       id: "e_pasado_liberado",
       contractId: fakeAddress("contract-liberado").replace(/^G/, "C"),
@@ -342,6 +372,17 @@ export function createSeed(): DemoData {
   };
 
   const transactions: Transaction[] = [
+    {
+      id: "tx_seed_fondeo_pendiente",
+      address: addr(USER_IDS.pasajero2),
+      type: "escrow_fondeo",
+      amount: -1.65,
+      description: "Reserva con Martín G.",
+      createdAt: isoAt(0, "09:31"),
+      txHash: fakeHash("pen-2"),
+      bookingId: "b_joaquin_pendiente",
+      escrowId: "e_joaquin_pendiente",
+    },
     {
       id: "tx_seed_recarga",
       address: addr(USER_IDS.pasajera),

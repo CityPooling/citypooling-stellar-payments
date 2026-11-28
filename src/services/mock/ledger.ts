@@ -1,11 +1,6 @@
 import type { Escrow, EscrowEventType, StellarAddress, Transaction, TxResult } from "@/domain/types";
+import { explorerUrl } from "@/lib/explorer";
 import { useDemoStore } from "@/store/demo-store";
-
-const EXPLORER = "https://stellar.expert/explorer/testnet/tx";
-
-export function explorerUrl(txHash: string): string {
-  return `${EXPLORER}/${txHash}`;
-}
 
 export function randomHash(): string {
   const bytes = new Uint8Array(32);

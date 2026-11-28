@@ -128,7 +128,9 @@ Login, registro y onboarding (los reemplaza el selector de rol), validación de 
 | 6 | Deploy en Vercel + `HANDOFF.md` para el mentor (qué implementar y dónde) | nosotros |
 | 7 | Implementación de `services/stellar/` | mentor |
 
-Recomendación: entregar la **fase 1 cuanto antes**, para que el mentor arranque en paralelo contra las interfaces mientras terminamos las pantallas.
+**Estado:** las fases 0 a 6 están completas. El deploy en Vercel queda listo para hacer (ver [HANDOFF.md](HANDOFF.md)). La fase 7 es del mentor.
+
+Recomendación original: entregar la **fase 1 cuanto antes**, para que el mentor arranque en paralelo contra las interfaces mientras terminamos las pantallas.
 
 ## Preguntas abiertas
 
