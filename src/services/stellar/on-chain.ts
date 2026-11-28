@@ -5,6 +5,7 @@
  * Los runtimes de prueba en modo mock no tocan la red: devuelven un hash de referencia.
  */
 
+import { useDemoStore } from "@/store/demo-store";
 import { randomHash } from "../mock/ledger";
 import type { StellarRuntime } from "./runtime";
 import { txHashFromSignedXdr } from "./stellar-utils";
@@ -21,12 +22,25 @@ export async function signAndSend(
   signerAddress: string,
 ): Promise<OnChainResult> {
   if (!unsignedXdr) throw new Error("Trustless Work no devolvió una transacción sin firmar.");
-  const signed = await rt.wallet.signTransaction(unsignedXdr, { address: signerAddress });
+  // La app de wallet con la que se conectó esta cuenta (cada rol puede usar otra).
+  const connection = Object.values(useDemoStore.getState().walletByUser).find(
+    (c) => c?.address === signerAddress,
+  );
+  const signed = await rt.wallet.signTransaction(unsignedXdr, {
+    address: signerAddress,
+    walletId: connection?.walletId,
+  });
   const submit = await rt.tw.sendTransaction(signed);
   if (submit.status !== "SUCCESS") {
     throw new Error(submit.message || "Falló el envío de la transacción a la red.");
   }
-  const txHash = (await txHashFromSignedXdr(signed, rt.config.networkPassphrase)) ?? randomHash();
+  let txHash = await txHashFromSignedXdr(signed, rt.config.networkPassphrase);
+  if (!txHash) {
+    // Solo pasa con XDR que no es Stellar (runtimes de prueba). En una wallet real
+    // lo dejamos registrado: el link al explorer de esta operación no va a andar.
+    if (!rt.wallet.isMock) console.error("[stellar] no se pudo calcular el hash de la transacción firmada");
+    txHash = randomHash();
+  }
   return { txHash, contractId: submit.contractId };
 }
 

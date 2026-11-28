@@ -32,7 +32,7 @@ export function AmountForm({
 }) {
   const router = useRouter();
   const user = useCurrentUser();
-  const balance = useWalletBalance(useWalletAddress(user));
+  const balance = useWalletBalance(useWalletAddress(user)).balance ?? 0;
   const [raw, setRaw] = useState("");
   const [flow, setFlow] = useState<TxFlow | null>(null);
 

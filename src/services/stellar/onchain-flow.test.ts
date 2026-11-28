@@ -106,9 +106,11 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
       "aprobado",
       "liberado",
     ]);
-    // El contrato descuenta además el 0,3% de Trustless Work sobre el total.
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.5 - 1.65 * TW_PROTOCOL_FEE, 4);
-    expect(balance(PLATFORM_ADDRESS)).toBeCloseTo(platformBefore + 0.15, 7);
+    // La comisión es la que cobra el contrato con el porcentaje redondeado que se
+    // le manda (9,09% de 1,65 = 0,149985), y además va el 0,3% de Trustless Work.
+    const platformFee = (1.65 * 9.09) / 100;
+    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.65 - platformFee - 1.65 * TW_PROTOCOL_FEE, 6);
+    expect(balance(PLATFORM_ADDRESS)).toBeCloseTo(platformBefore + platformFee, 6);
 
     // El estado del cliente de Trustless Work coincide con la proyección.
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
@@ -155,7 +157,7 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     });
 
     expect(state().escrows[escrowId].status).toBe("resuelto");
-    const keep = 1 - netFeeRate(0.15, 1.65);
+    const keep = 1 - netFeeRate(state().escrows[escrowId].platformFee, 1.65);
     // Pasajero: -1.65 (fondeo) + 1.1 neto de comisiones. Conductor: 0.55 neto.
     expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65 + 1.1 * keep, 4);
     expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 0.55 * keep, 4);

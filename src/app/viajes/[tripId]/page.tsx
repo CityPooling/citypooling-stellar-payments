@@ -11,7 +11,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { Card, EmptyState } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { acceptBooking, refundBookingSteps, startTripSteps } from "@/data/actions";
+import { acceptBooking, refundBookingSteps, refundNeedsDispute, startTripSteps } from "@/data/actions";
 import { useTrip, useUsersById } from "@/data/hooks";
 import type { Booking } from "@/domain/types";
 import { weekdayShort } from "@/lib/dates";
@@ -49,16 +49,24 @@ export default function DriverTripPage() {
       title: "Rechazando la petición",
       steps: refundBookingSteps(booking, "rechazada"),
       successTitle: "Petición rechazada",
-      successMessage: "Los fondos volvieron a la wallet del pasajero.",
+      successMessage: refundNeedsDispute(booking)
+        ? "Se pidió el reembolso: CityPooling lo resuelve desde el panel y los fondos vuelven al pasajero."
+        : "Los fondos volvieron a la wallet del pasajero.",
     });
   }
 
   function start() {
+    const viaDispute = pending.some(refundNeedsDispute);
     setFlow({
       title: "Empezando el viaje",
       steps: startTripSteps(trip!),
       successTitle: "¡Buen viaje!",
-      successMessage: pending.length > 0 ? "Las peticiones sin responder se rechazaron y se reembolsaron." : undefined,
+      successMessage:
+        pending.length === 0
+          ? undefined
+          : viaDispute
+            ? "Las peticiones sin responder se rechazaron y se pidió su reembolso a CityPooling."
+            : "Las peticiones sin responder se rechazaron y se reembolsaron.",
       continueLabel: "Ver viaje en curso",
       onSuccess: () => router.push(`/viaje-activo/${trip!.id}`),
     });

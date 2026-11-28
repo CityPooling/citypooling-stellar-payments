@@ -17,14 +17,32 @@ import { HowPaymentWorks } from "@/components/wallet/how-payment-works";
 export function ReservationSheet({ trip, driver, onClose }: { trip: Trip; driver: User; onClose: () => void }) {
   const router = useRouter();
   const passenger = useCurrentUser();
-  const balance = useWalletBalance(useWalletAddress(passenger));
+  const walletBalance = useWalletBalance(useWalletAddress(passenger));
+  const balance = walletBalance.balance ?? 0;
   useDemoStore((s) => s.walletByUser);
   const wallet = services.wallet.getConnection();
   const quote = quoteBooking(trip);
   const [flow, setFlow] = useState<TxFlow | null>(null);
   const [explainer, setExplainer] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
 
-  const enough = balance >= quote.total;
+  // En live, sin wallet no sabemos el saldo: primero se conecta, después se decide.
+  const needsWallet = walletBalance.status === "disconnected";
+  const balanceKnown = walletBalance.status === "ready" || walletBalance.balance !== undefined;
+  const enough = balanceKnown && balance >= quote.total;
+
+  async function connect() {
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      await services.wallet.connect();
+    } catch (e) {
+      setConnectError((e as Error).message);
+    } finally {
+      setConnecting(false);
+    }
+  }
   const fee = quote.serviceFee * (1 - quote.serviceFeeDiscountPct / 100);
 
   function send() {
@@ -52,7 +70,9 @@ export function ReservationSheet({ trip, driver, onClose }: { trip: Trip; driver
             <DollarSign size={28} className="text-action" /> Detalles de la reserva
           </h2>
           <div className="flex flex-wrap gap-2">
-            <span className="rounded-full bg-bg-green px-4 py-1.5 text-ink-muted">Tu saldo: {formatUsdc(balance)}</span>
+            <span className="rounded-full bg-bg-green px-4 py-1.5 text-ink-muted">
+              Tu saldo: {balanceKnown ? formatUsdc(balance) : needsWallet ? "conectá tu wallet" : "…"}
+            </span>
             <span className="flex items-center gap-1.5 rounded-full bg-canvas px-4 py-1.5 text-sm text-ink-muted">
               <Wallet size={15} /> {wallet ? shortAddress(wallet.address) : "Wallet sin conectar"}
             </span>
@@ -89,17 +109,32 @@ export function ReservationSheet({ trip, driver, onClose }: { trip: Trip; driver
             </p>
             <Money amount={quote.total} className="text-xl font-bold" />
           </div>
-          {!enough && (
+          {balanceKnown && !enough && (
             <div className="rounded-button bg-red-50 p-3 text-error">
               No te alcanza el saldo para reservar. Cargá al menos {formatUsdc(quote.total - balance)}.
             </div>
           )}
+          {walletBalance.status === "error" && (
+            <div className="rounded-button bg-red-50 p-3 text-error">
+              No pudimos leer tu saldo en Stellar.{" "}
+              <button onClick={walletBalance.refresh} className="font-medium underline">
+                Reintentar
+              </button>
+            </div>
+          )}
+          {connectError && <div className="rounded-button bg-red-50 p-3 text-error">{connectError}</div>}
         </div>
         <div className="flex flex-col gap-3 px-5 pt-3 pb-5">
           <Button variant="outline" onClick={() => setExplainer(true)}>
             ¿Cómo funciona el pago?
           </Button>
-          {enough ? (
+          {needsWallet ? (
+            <Button onClick={connect} disabled={connecting}>
+              <Wallet size={20} /> {connecting ? "Conectando…" : "Conectar wallet"}
+            </Button>
+          ) : !balanceKnown ? (
+            <Button disabled>Leyendo tu saldo…</Button>
+          ) : enough ? (
             <Button onClick={send}>
               <Send size={20} /> Enviar petición de viaje
             </Button>

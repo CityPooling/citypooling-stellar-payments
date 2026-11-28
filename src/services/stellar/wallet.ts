@@ -11,14 +11,29 @@
 import { MOCK_SIGNED_PREFIX, MOCK_XDR_PREFIX } from "./trustless-work/mock-client";
 
 export interface SignOptions {
+  /** Cuenta que tiene que firmar (la del rol en el escrow). */
   address?: string;
+  /**
+   * App de wallet con la que se conectó esa cuenta (productId del módulo del kit).
+   * El kit tiene un solo módulo activo para todo el navegador: si cada rol de la
+   * demo usa una app distinta, hay que volver a elegir la suya antes de firmar.
+   */
+  walletId?: string;
+}
+
+export interface ConnectedWallet {
+  address: string;
+  /** productId del módulo del kit (p. ej. "varial", "xbull", "cosmos-wallet"). */
+  walletId?: string;
+  /** Nombre visible de la app de wallet elegida. */
+  walletName?: string;
 }
 
 export interface SignerWallet {
   readonly isMock: boolean;
   readonly walletName: string;
   /** Abre el selector de wallet y devuelve la clave pública conectada. */
-  connect(): Promise<{ address: string }>;
+  connect(): Promise<ConnectedWallet>;
   /** Dirección actualmente conectada, o null. */
   getAddress(): Promise<{ address: string } | null>;
   /** Firma un XDR sin firmar y devuelve el XDR firmado (base64). */
@@ -45,7 +60,8 @@ function short(address: string): string {
  * pasa a un Error con un mensaje en castellano para los casos comunes.
  */
 export function toWalletError(err: unknown, fallback = "La wallet devolvió un error."): Error {
-  if (err instanceof Error && err.message) return err;
+  // Los módulos (Cosmos incluido) a veces rechazan con Error y a veces con objetos
+  // planos: los dos pasan por los mismos patrones.
   const raw =
     typeof err === "string"
       ? err
@@ -56,14 +72,65 @@ export function toWalletError(err: unknown, fallback = "La wallet devolvió un e
   if (/(reject|declin|denied|cancel|closed|user refused)/.test(msg)) {
     return new Error("Cancelaste la operación en la wallet.");
   }
+  if (/(set the wallet first|no wallet has been connected|no active address)/.test(msg)) {
+    return new Error("Conectá tu wallet primero.");
+  }
   if (/(not installed|not available|no wallet)/.test(msg)) {
     return new Error("No encontramos esa wallet en el navegador. Instalala o elegí otra.");
   }
+  if (err instanceof Error && err.message) return err; // mensajes propios, ya en castellano
   return new Error(raw || fallback);
+}
+
+function mismatchError(expected: string, actual?: string): Error {
+  return new Error(
+    `Esta operación la firma la cuenta ${short(expected)}, pero tu wallet tiene activa ` +
+      `${actual ? short(actual) : "otra cuenta"}. Cambiá a esa cuenta en la wallet y reintentá.`,
+  );
+}
+
+/**
+ * Chequea que el XDR firmado tenga una firma de `expected` (por el hint de la
+ * firma). Algunos módulos (LOBSTR) ignoran la cuenta pedida y firman con la que
+ * esté activa: sin esto la red lo rechaza recién al enviar, con un error críptico.
+ * Si el XDR no se puede leer no bloquea (falla abierto).
+ */
+async function assertSignedBy(
+  signedXdr: string,
+  expected: string,
+  networkPassphrase: string,
+): Promise<void> {
+  let signedByExpected: boolean;
+  try {
+    const { FeeBumpTransaction, Keypair, StrKey, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    if (!StrKey.isValidEd25519PublicKey(expected)) return;
+    const parsed = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+    const tx = parsed instanceof FeeBumpTransaction ? parsed.innerTransaction : parsed;
+    const hint = Keypair.fromPublicKey(expected).signatureHint();
+    const sameHint = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+    signedByExpected = tx.signatures.some((s) => {
+      const bytes = hintBytes((s as { hint: unknown }).hint);
+      return !!bytes && sameHint(bytes, hint);
+    });
+  } catch {
+    return;
+  }
+  if (!signedByExpected) throw mismatchError(expected);
+}
+
+/** Bytes del hint de una firma: en stellar-sdk 17 es una propiedad con `.value`; antes era un método. */
+function hintBytes(hint: unknown): Uint8Array | undefined {
+  const value = typeof hint === "function" ? (hint as () => unknown)() : hint;
+  if (value instanceof Uint8Array) return value;
+  const inner = (value as { value?: unknown } | null)?.value;
+  return inner instanceof Uint8Array ? inner : undefined;
 }
 
 /** Lo que el firmante necesita del kit (subconjunto de la API estática v2). */
 interface KitApi {
+  /** Módulo activo. El getter del kit tira si todavía no se eligió ninguno. */
+  readonly selectedModule: { productId: string; productName: string };
+  setWallet(id: string): void;
   authModal(): Promise<{ address: string }>;
   getAddress(): Promise<{ address: string }>;
   /** Pide la cuenta activa a la wallet misma (no a la memoria del kit). */
@@ -168,18 +235,23 @@ export class StellarWalletsKitSigner implements SignerWallet {
     }
   }
 
-  async connect(): Promise<{ address: string }> {
+  async connect(): Promise<ConnectedWallet> {
     const kit = await this.kit();
+    // El selector pisa el módulo activo aunque la conexión falle: si falla,
+    // volvemos al que estaba para no romperle la firma a otro rol.
+    const previous = selectedModuleOf(kit);
     let address: string;
     try {
       ({ address } = await kit.authModal());
     } catch (err) {
+      if (previous) restoreModule(kit, previous.productId);
       throw toWalletError(err, "No se pudo conectar la wallet.");
     }
     if (!address) throw new Error("La wallet no devolvió ninguna cuenta.");
     await this.assertNetwork(kit);
     this.connectedAddress = address;
-    return { address };
+    const chosen = selectedModuleOf(kit);
+    return { address, walletId: chosen?.productId, walletName: chosen?.productName };
   }
 
   async getAddress(): Promise<{ address: string } | null> {
@@ -197,48 +269,71 @@ export class StellarWalletsKitSigner implements SignerWallet {
     const kit = await this.kit();
     const expected = opts?.address ?? this.connectedAddress ?? undefined;
 
-    // Cada rol de la demo (pasajero, conductor, admin) firma con su propia cuenta,
-    // pero el kit tiene una sola cuenta activa. Si no es la que corresponde, la
-    // firma sale con otra clave y la red la rechaza recién al enviar: mejor avisar.
-    let active = (await this.getAddress())?.address;
-    if (expected && active && active !== expected) {
-      // El kit recuerda la última cuenta conectada; si el usuario cambió de cuenta
-      // en la extensión, se la preguntamos a la wallet antes de cortar.
+    // Cada rol de la demo (pasajero, conductor, admin) puede haberse conectado con
+    // otra app de wallet: el kit tiene un solo módulo activo, así que antes de
+    // firmar volvemos a elegir el de este rol.
+    const switched = !!opts?.walletId && selectedModuleOf(kit)?.productId !== opts.walletId;
+    if (switched) restoreModule(kit, opts!.walletId!);
+
+    // El kit recuerda una sola cuenta activa (la última conectada, de cualquier
+    // rol). Si no coincide, o si recién cambiamos de módulo, se la preguntamos a
+    // la wallet misma: el usuario pudo haber cambiado de cuenta en la extensión.
+    let active = switched ? undefined : (await this.getAddress())?.address;
+    if (expected && active !== expected) {
       try {
         active = (await kit.fetchAddress()).address || active;
-        this.connectedAddress = active;
+        this.connectedAddress = active ?? null;
       } catch {
-        /* nos quedamos con la que recuerda el kit */
+        /* nos quedamos con lo que recuerda el kit */
       }
     }
-    if (expected && active && active !== expected) {
-      throw new Error(
-        `Esta operación la firma la cuenta ${short(expected)}, pero tu wallet tiene activa ` +
-          `${short(active)}. Cambiá a esa cuenta en la wallet y reintentá.`,
-      );
-    }
+    if (expected && active && active !== expected) throw mismatchError(expected, active);
     await this.assertNetwork(kit);
 
+    let signed: { signedTxXdr: string; signerAddress?: string };
     try {
-      const { signedTxXdr } = await kit.signTransaction(xdr, {
+      signed = await kit.signTransaction(xdr, {
         networkPassphrase: this.networkPassphrase,
         address: expected,
       });
-      if (!signedTxXdr) throw new Error("La wallet no devolvió la transacción firmada.");
-      return signedTxXdr;
     } catch (err) {
       throw toWalletError(err, "No se pudo firmar la transacción.");
     }
+    if (!signed.signedTxXdr) throw new Error("La wallet no devolvió la transacción firmada.");
+    // Verificamos quién firmó de verdad, no solo lo que recordaba el kit.
+    if (expected && signed.signerAddress && signed.signerAddress !== expected) {
+      throw mismatchError(expected, signed.signerAddress);
+    }
+    if (expected) await assertSignedBy(signed.signedTxXdr, expected, this.networkPassphrase);
+    return signed.signedTxXdr;
   }
 
   async disconnect(): Promise<void> {
     this.connectedAddress = null;
-    if (!this.kitPromise) return;
+    // Cargamos el kit aunque nadie lo haya usado desde que se recargó la página:
+    // si no, su sesión guardada en localStorage sobrevive al "Desconectar".
     try {
       await (await this.kit()).disconnect();
     } catch {
       /* desconectar nunca debería trabar la UI */
     }
+  }
+}
+
+function selectedModuleOf(kit: KitApi): { productId: string; productName: string } | undefined {
+  try {
+    const m = kit.selectedModule;
+    return m ? { productId: m.productId, productName: m.productName } : undefined;
+  } catch {
+    return undefined; // el kit tira "Please set the wallet first" si no hay módulo
+  }
+}
+
+function restoreModule(kit: KitApi, productId: string): void {
+  try {
+    kit.setWallet(productId);
+  } catch {
+    /* módulo desconocido (otra versión del kit): firmamos con el que haya */
   }
 }
 

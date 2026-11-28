@@ -60,10 +60,20 @@ export function DemoPanel({ className = "" }: { className?: string }) {
           {stellar.enabled && (
             <>
               {" · backend "}
-              <span className="font-mono font-semibold text-ink">{stellar.backend ?? "…"}</span>
+              <span className="font-mono font-semibold text-ink">
+                {stellar.backend ?? (stellar.error ? "error" : "…")}
+              </span>
             </>
           )}
         </p>
+        {stellar.enabled && stellar.error && (
+          <p className="text-xs text-error">
+            No se pudo leer la configuración del servidor: {stellar.error}{" "}
+            <button onClick={stellar.retry} className="underline">
+              Reintentar
+            </button>
+          </p>
+        )}
         {stellar.enabled && stellar.backend === "mock" && (
           <p className="text-xs text-error">Falta TRUSTLESS_WORK_API_KEY en el servidor: reservas y disputas no van a andar.</p>
         )}

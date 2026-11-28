@@ -21,7 +21,8 @@ function round2(n: number): number {
 export default function AdminDisputaPage() {
   const { disputeId } = useParams<{ disputeId: string }>();
   const ctx = useDisputeContext(disputeId);
-  const [passengerPct, setPassengerPct] = useState(50);
+  // Una disputa de cancelación es un pedido de reembolso: arranca todo al pasajero.
+  const [passengerPct, setPassengerPct] = useState(ctx?.dispute.reason === "cancelacion" ? 100 : 50);
   const [note, setNote] = useState("");
   const [flow, setFlow] = useState<TxFlow | null>(null);
 

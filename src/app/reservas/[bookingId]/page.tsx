@@ -13,7 +13,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { Card, EmptyState } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { refundBookingSteps } from "@/data/actions";
+import { refundBookingSteps, refundNeedsDispute } from "@/data/actions";
 import { useBooking, useEscrow, useTrip, useUsersById } from "@/data/hooks";
 import { numericDate, weekdayShort } from "@/lib/dates";
 import { fullName, shortAddress } from "@/lib/format";
@@ -46,7 +46,9 @@ export default function ReservaPage() {
       title: "Cancelando tu reserva",
       steps: refundBookingSteps(booking!, "cancelada"),
       successTitle: "Reserva cancelada",
-      successMessage: "Los fondos del escrow volvieron a tu wallet.",
+      successMessage: refundNeedsDispute(booking!)
+        ? "Pediste el reembolso: CityPooling lo resuelve desde el panel y los fondos vuelven a tu wallet (menos la comisión de servicio y el 0,3% de Trustless Work)."
+        : "Los fondos del escrow volvieron a tu wallet.",
     });
   }
 

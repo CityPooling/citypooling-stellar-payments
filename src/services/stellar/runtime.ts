@@ -63,10 +63,10 @@ async function fetchPublicConfig(): Promise<PublicStellarConfig> {
 }
 
 /**
- * Arma el runtime live. Sin fallback silencioso a mock: si el servidor no tiene
- * la key de Trustless Work, cualquier operación falla diciendo qué falta.
- * Cosmos Pay es independiente: sin su key, `cosmos` queda null y las recargas
- * fallan con su propio mensaje (ver payments-service).
+ * Arma el runtime live de escrow y disputas. Sin fallback silencioso a mock: si
+ * el servidor no tiene la key de Trustless Work, esas operaciones fallan diciendo
+ * qué falta. Las recargas (getPaymentsContext) y la wallet (getWalletContext) no
+ * pasan por acá: funcionan aunque falte la key de Trustless Work.
  */
 // Una sola wallet real por pestaña: la comparten la conexión y la firma.
 let sharedSigner: StellarWalletsKitSigner | null = null;
@@ -91,6 +91,21 @@ function buildRuntime(config: PublicStellarConfig): StellarRuntime {
     config,
     tw: new HttpTrustlessWorkClient(),
     wallet: liveSigner(config),
+    cosmos: config.mode.cosmosPay === "testnet" ? new HttpCosmosPayProvider("testnet") : null,
+  };
+}
+
+/** Lo que necesitan las recargas: la red y Cosmos Pay (null si el servidor no tiene su key). */
+export interface PaymentsContext {
+  config: PublicStellarConfig;
+  cosmos: PaymentProvider | null;
+}
+
+/** Contexto de pagos: no depende de Trustless Work, solo de Cosmos Pay. */
+export async function getPaymentsContext(): Promise<PaymentsContext> {
+  const config = await getStellarPublicConfig();
+  return {
+    config,
     cosmos: config.mode.cosmosPay === "testnet" ? new HttpCosmosPayProvider("testnet") : null,
   };
 }

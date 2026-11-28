@@ -131,6 +131,9 @@ export class StellarEscrowService implements EscrowService {
 
     let contractId = `C${randomHash().toUpperCase().slice(0, 55)}`;
     let txHash = randomHash();
+    // Comisión que proyectamos: en live, la que cobra de verdad el contrato (con el
+    // porcentaje redondeado que se le manda), para que saldos y repartos coincidan.
+    let platformFee = feeAbs;
 
     if (rt.config.mode.trustlessWork === "testnet") {
       if (!rt.config.platformAddress) {
@@ -146,6 +149,7 @@ export class StellarEscrowService implements EscrowService {
       ]);
       // Trustless Work guarda la comisión en puntos básicos: va con 2 decimales.
       const twFeePct = amount > 0 ? round2((feeAbs / amount) * 100) : 0;
+      platformFee = round((amount * twFeePct) / 100);
       const deployRes = await rt.tw.deploySingleRelease({
         signer: passengerAddress,
         engagementId: booking.id,
@@ -174,7 +178,7 @@ export class StellarEscrowService implements EscrowService {
       contractId,
       bookingId: booking.id,
       amount,
-      platformFee: feeAbs,
+      platformFee,
       roles,
       status: "creado",
       createdAt: now,

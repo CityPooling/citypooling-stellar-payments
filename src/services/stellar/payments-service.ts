@@ -16,11 +16,16 @@ import type { Transaction, TxResult } from "@/domain/types";
 import { useDemoStore } from "@/store/demo-store";
 import type { PaymentsService } from "../interfaces";
 import { moveFunds, randomHash, recordTransaction } from "../mock/ledger";
-import { getStellarRuntime, type StellarRuntime } from "./runtime";
+import { getPaymentsContext, type PaymentsContext } from "./runtime";
 import { txExplorerUrl } from "./stellar-utils";
 
 export class StellarPaymentsService implements PaymentsService {
-  constructor(private readonly runtime: () => Promise<StellarRuntime> = getStellarRuntime) {}
+  constructor(
+    // Solo red + Cosmos Pay: las recargas no dependen de la key de Trustless Work.
+    private readonly runtime: () => Promise<PaymentsContext> = getPaymentsContext,
+    /** Live: sin Cosmos Pay no se inventa saldo. Los tests inyectan runtimes en mock. */
+    private readonly live: boolean = process.env.NEXT_PUBLIC_SERVICES !== "mock",
+  ) {}
 
   async topUp(address: string, amount: number): Promise<TxResult<Transaction>> {
     if (amount <= 0) throw new Error("El monto tiene que ser mayor a 0");
@@ -43,7 +48,7 @@ export class StellarPaymentsService implements PaymentsService {
       return { txHash: intent.id, explorerUrl: intent.checkoutUrl, data: transaction };
     }
 
-    if (rt.config.mode.trustlessWork === "testnet") {
+    if (this.live) {
       // Live sin Cosmos Pay: no inventamos saldo.
       throw new Error("Las recargas no están configuradas: falta COSMOS_PAY_API_KEY en el servidor.");
     }
@@ -63,7 +68,7 @@ export class StellarPaymentsService implements PaymentsService {
   async withdraw(address: string, amount: number): Promise<TxResult<Transaction>> {
     if (amount <= 0) throw new Error("El monto tiene que ser mayor a 0");
     const rt = await this.runtime();
-    if (rt.config.mode.trustlessWork === "testnet") {
+    if (this.live) {
       // El off-ramp a pesos de Cosmos Pay no tiene contrato publicado: no simulamos el retiro.
       throw new Error(
         "El retiro a pesos todavía no está disponible. Tus USDC están en tu wallet: podés moverlos desde ahí.",

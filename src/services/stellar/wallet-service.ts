@@ -26,8 +26,13 @@ export class StellarWalletService implements WalletService {
 
     let connection: WalletConnection;
     if (!ctx.wallet.isMock) {
-      const { address } = await ctx.wallet.connect();
-      connection = { address, walletName: ctx.wallet.walletName };
+      const connected = await ctx.wallet.connect();
+      connection = {
+        address: connected.address,
+        walletName: connected.walletName ?? ctx.wallet.walletName,
+        // Se guarda por usuario: al firmar como este rol se vuelve a elegir esta app.
+        walletId: connected.walletId,
+      };
     } else {
       mockWallet().setAddress(user.stellarAddress);
       connection = { address: user.stellarAddress, walletName: ctx.wallet.walletName };

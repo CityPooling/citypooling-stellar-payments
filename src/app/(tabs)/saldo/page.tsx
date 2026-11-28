@@ -13,7 +13,8 @@ import { useDemoStore } from "@/store/demo-store";
 export default function SaldoPage() {
   const user = useCurrentUser();
   const address = useWalletAddress(user);
-  const balance = useWalletBalance(address);
+  const wallet = useWalletBalance(address);
+  const balance = wallet.balance ?? 0;
   const escrows = useDemoStore((s) => s.escrows);
   const allTransactions = useDemoStore((s) => s.transactions);
   const [explainer, setExplainer] = useState(false);
@@ -55,6 +56,17 @@ export default function SaldoPage() {
               <span className="text-lg">USDC</span>
             </p>
             <p className="text-ink-muted">≈ {formatArs(balance)}</p>
+            {wallet.status === "disconnected" && (
+              <p className="mt-1 text-sm text-ink-muted">Conectá tu wallet para ver tu saldo real.</p>
+            )}
+            {wallet.status === "error" && (
+              <p className="mt-1 text-sm text-error">
+                No pudimos leer tu saldo en Stellar.{" "}
+                <button onClick={wallet.refresh} className="font-medium underline">
+                  Reintentar
+                </button>
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-2">
             <Link href="/saldo/cargar" className="flex items-center justify-center gap-2 rounded-button bg-success px-5 py-3 font-medium text-white">

@@ -10,6 +10,12 @@ export function DemoShell({ children }: { children: ReactNode }) {
   const [panelOpen, setPanelOpen] = useState(false);
 
   useEffect(() => {
+    // Clave de antes de separar mock y live: su estado simulado no se reutiliza.
+    try {
+      localStorage.removeItem("cp-stellar-demo");
+    } catch {
+      /* sin acceso a localStorage: no hay nada que limpiar */
+    }
     void Promise.resolve(useDemoStore.persist.rehydrate()).then(() => setHydrated(true));
   }, []);
 

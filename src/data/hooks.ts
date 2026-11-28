@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Booking, Escrow, Trip, User } from "@/domain/types";
 import { services, servicesMode } from "@/services";
 import { selectCurrentUser, selectWalletAddress, useDemoStore } from "@/store/demo-store";
@@ -38,18 +38,41 @@ export function useWalletAddress(user: User): string {
   return useDemoStore((s) => selectWalletAddress(s, user));
 }
 
+/** Cada cuánto se relee el saldo real en live mientras la pestaña está visible. */
+const LIVE_BALANCE_POLL_MS = 15_000;
+
+export type BalanceStatus = "disconnected" | "loading" | "ready" | "error";
+
+export interface WalletBalance {
+  /** undefined mientras no se conoce (sin wallet en live, o leyendo por primera vez). */
+  balance: number | undefined;
+  status: BalanceStatus;
+  error?: string;
+  refresh: () => void;
+}
+
 /**
- * Saldo de una dirección, refrescado desde la WalletService al montar y cuando
- * cambia la dirección. En testnet trae el saldo USDC real de Horizon y lo deja en
- * el store; en mock la WalletService lee del propio store, así que no cambia nada.
+ * Saldo de una dirección, leído desde la WalletService y guardado en el store.
+ * En live trae el USDC real de Horizon: al montar, al volver a la pestaña y cada
+ * 15 s mientras está visible (así una recarga de Cosmos Pay aparece sola). En
+ * mock la WalletService lee del propio store.
+ *
+ * En live solo se consultan wallets conectadas: la dirección del fixture es
+ * inventada y Horizon la rechaza. Sin wallet, el estado es "disconnected".
  */
-export function useWalletBalance(address: string): number {
-  // En live solo consultamos cuentas reales (wallets conectadas): la dirección
-  // del fixture es inventada y Horizon la rechaza.
+export function useWalletBalance(address: string): WalletBalance {
+  const live = servicesMode === "stellar";
   const connected = useDemoStore((s) =>
     Object.values(s.walletByUser).some((c) => c?.address === address),
   );
-  const shouldFetch = servicesMode === "mock" || connected;
+  const shouldFetch = !live || connected;
+  const stored = useDemoStore((s) => s.balances[address]);
+  // Resultado de la última lectura, atado a la dirección que se leyó: si cambia la
+  // dirección, hasta que llegue la nueva lectura el estado es "loading".
+  const [last, setLast] = useState<{ address: string; ok: boolean; error?: string } | null>(null);
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+
   useEffect(() => {
     if (!shouldFetch) return;
     let cancelled = false;
@@ -60,13 +83,46 @@ export function useWalletBalance(address: string): number {
         useDemoStore.setState((s) =>
           s.balances[address] === balance ? s : { balances: { ...s.balances, [address]: balance } },
         );
+        setLast({ address, ok: true });
       })
-      .catch((err) => console.warn("[wallet] no se pudo leer el saldo", err));
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLast({ address, ok: false, error: err instanceof Error ? err.message : String(err) });
+      });
     return () => {
       cancelled = true;
     };
-  }, [address, shouldFetch]);
-  return useBalance(address);
+  }, [address, shouldFetch, tick]);
+
+  const status: BalanceStatus = !shouldFetch
+    ? "disconnected"
+    : last?.address !== address
+      ? "loading"
+      : last.ok
+        ? "ready"
+        : "error";
+  const error = status === "error" ? last?.error : undefined;
+
+  // Live: releer al volver a la pestaña y periódicamente mientras está visible.
+  useEffect(() => {
+    if (!live || !shouldFetch) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, LIVE_BALANCE_POLL_MS);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(id);
+    };
+  }, [live, shouldFetch, refresh]);
+
+  const known = status === "ready" || (status === "loading" && stored !== undefined);
+  return { balance: known ? (stored ?? 0) : undefined, status, error, refresh };
 }
 
 export function activeBookingsForTrip(bookings: Booking[], tripId: string): Booking[] {

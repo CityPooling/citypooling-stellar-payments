@@ -17,8 +17,8 @@ interface DemoState extends DemoData {
 }
 
 // Misma regla que services/index.ts (no se importa de ahí para no armar un ciclo).
-const seed = (): DemoData =>
-  process.env.NEXT_PUBLIC_SERVICES === "mock" ? createSeed() : createLiveSeed();
+const MODE = process.env.NEXT_PUBLIC_SERVICES === "mock" ? "mock" : "live";
+const seed = (): DemoData => (MODE === "mock" ? createSeed() : createLiveSeed());
 
 const initialSession = {
   role: "pasajero" as Role,
@@ -42,8 +42,9 @@ export const useDemoStore = create<DemoState>()(
       reset: () => set({ ...seed(), ...initialSession }),
     }),
     {
-      name: "cp-stellar-demo",
-      // v3: modo live. Descarta lo guardado con el seed simulado (escrows y saldos inventados).
+      // Una clave por modo: el estado simulado del mock (escrows y saldos
+      // inventados) nunca se hidrata en live en el mismo navegador, ni al revés.
+      name: `cp-stellar-demo-${MODE}`,
       version: 3,
       migrate: () => ({ ...seed(), ...initialSession }) as unknown as DemoState,
       storage: createJSONStorage(() => localStorage),

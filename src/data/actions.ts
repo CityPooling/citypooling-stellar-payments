@@ -48,23 +48,53 @@ export function requestSeatSteps(trip: Trip, passenger: User, driver: User): { s
       label: "Creando el escrow de la reserva",
       run: async () => {
         if (!state().bookings.some((b) => b.id === booking.id)) state().addBooking(booking);
-        // Se resuelven acá (no al armar los pasos) porque el paso anterior puede
-        // haber recién conectado la wallet del pasajero.
-        const result = await services.escrow.create({
-          booking,
-          passengerAddress: getWalletAddress(passenger),
-          driverAddress: getWalletAddress(driver),
-        });
-        escrowId = result.data.id;
-        return result;
+        try {
+          // Se resuelven acá (no al armar los pasos) porque el paso anterior puede
+          // haber recién conectado la wallet del pasajero.
+          const result = await services.escrow.create({
+            booking,
+            passengerAddress: getWalletAddress(passenger),
+            driverAddress: getWalletAddress(driver),
+          });
+          escrowId = result.data.id;
+          return result;
+        } catch (err) {
+          // Sin escrow no hay reserva: no dejamos una petición fantasma ocupando un
+          // asiento. "Reintentar" la vuelve a agregar.
+          removeBooking(booking.id);
+          throw err;
+        }
       },
     },
     {
       label: `Depositando ${formatUsdc(quote.total)} en el escrow`,
-      run: () => services.escrow.fund(escrowId!),
+      run: async () => {
+        state().updateBooking(booking.id, { status: "pendiente" });
+        try {
+          return await services.escrow.fund(escrowId!);
+        } catch (err) {
+          // Escrow creado pero sin fondos: la petición no cuenta hasta que se fondee.
+          state().updateBooking(booking.id, { status: "cancelada" });
+          throw err;
+        }
+      },
     },
   ];
   return { steps, bookingId: booking.id };
+}
+
+function removeBooking(bookingId: string): void {
+  useDemoStore.setState((s) => ({ bookings: s.bookings.filter((b) => b.id !== bookingId) }));
+}
+
+/**
+ * En live, Trustless Work no tiene reembolso directo de un escrow fondeado: se
+ * pide abriendo una disputa de cancelación, que CityPooling resuelve a favor del
+ * pasajero (el contrato descuenta su comisión y el 0,3% de protocolo).
+ */
+export function refundNeedsDispute(booking: Booking): boolean {
+  const escrow = booking.escrowId ? state().escrows[booking.escrowId] : undefined;
+  return servicesMode === "stellar" && escrow?.status === "fondeado";
 }
 
 export function acceptBooking(bookingId: string): void {
@@ -72,6 +102,31 @@ export function acceptBooking(bookingId: string): void {
 }
 
 export function refundBookingSteps(booking: Booking, finalStatus: "rechazada" | "cancelada"): TxStep[] {
+  if (refundNeedsDispute(booking)) {
+    const escrow = state().escrows[booking.escrowId!];
+    // Firma quien corta la reserva: el pasajero si cancela, el conductor si rechaza.
+    const signer = finalStatus === "cancelada" ? escrow.roles.approver : escrow.roles.serviceProvider;
+    return [
+      ...ensureWalletStep(),
+      {
+        label: "Pidiendo el reembolso del escrow a CityPooling",
+        run: async () => {
+          const result = await services.disputes.open({
+            escrowId: escrow.id,
+            openedBy: signer,
+            reason: "cancelacion",
+            description:
+              finalStatus === "cancelada"
+                ? "El pasajero canceló la reserva antes del viaje."
+                : "El conductor rechazó la petición de viaje.",
+            evidenceUrls: [],
+          });
+          state().updateBooking(booking.id, { status: finalStatus });
+          return result;
+        },
+      },
+    ];
+  }
   return [
     {
       label: "Devolviendo los fondos del escrow al pasajero",
@@ -103,7 +158,7 @@ export function startTripSteps(trip: Trip): TxStep[] {
 }
 
 export function finishTripSteps(trip: Trip, users: Map<string, User>): TxStep[] {
-  const riding = state().bookings.filter((b) => b.tripId === trip.id && b.status === "en_curso");
+  const riding = state().bookings.filter((b) => b.tripId === trip.id && b.status === "en_curso" && !!b.escrowId);
   return [
     ...riding.map<TxStep>((b) => ({
       label: `Marcando el viaje de ${users.get(b.passengerId)?.firstName ?? "pasajero"} como realizado`,
@@ -136,12 +191,18 @@ export function openDisputeSteps(
   onOpened: (disputeId: string) => void,
 ): TxStep[] {
   return [
+    ...ensureWalletStep(),
     {
       label: "Abriendo la disputa y congelando el escrow",
       run: async () => {
+        // El firmante es la cuenta que tiene el rol en el escrow (la que firmó la
+        // reserva), no la wallet que esté conectada ahora ni la del fixture.
+        const escrow = state().escrows[booking.escrowId!];
+        if (!escrow) throw new Error("No encontramos el escrow de esta reserva.");
+        const signer = openedBy.id === booking.passengerId ? escrow.roles.approver : escrow.roles.serviceProvider;
         const result = await services.disputes.open({
           escrowId: booking.escrowId!,
-          openedBy: getWalletAddress(openedBy),
+          openedBy: signer,
           reason,
           description,
           evidenceUrls,
@@ -155,6 +216,8 @@ export function openDisputeSteps(
 
 export function resolveDisputeSteps(disputeId: string, passengerAmount: number, driverAmount: number, note: string): TxStep[] {
   return [
+    // El admin firma con la wallet de CityPooling (dispute resolver).
+    ...ensureWalletStep(),
     {
       label: "Repartiendo los fondos del escrow",
       run: () => services.disputes.resolve({ disputeId, passengerAmount, driverAmount, note }),
