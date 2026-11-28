@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { BookOpen, Briefcase, CalendarDays, Car, House, MapPin, User } from "lucide-react";
 import { WeekStrip } from "@/components/home/week-strip";
+import { MyTripsList, splitUpcoming, useMyTrips } from "@/components/trips/my-trips";
 import { selectCurrentUser, useDemoStore } from "@/store/demo-store";
 
 const QUICK_DESTINATIONS = [
@@ -31,7 +32,8 @@ export default function HomePage() {
     return new Set(dates);
   }, [role, trips, bookings, user.id]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const tripRole = role === "conductor" ? "conductor" : "pasajero";
+  const { upcoming } = splitUpcoming(useMyTrips(user, tripRole));
 
   return (
     <div className="flex flex-col gap-6 px-4 pt-6 pb-8">
@@ -74,9 +76,19 @@ export default function HomePage() {
           ))}
         </div>
 
-        {myTripDates.has(todayIso) ? null : (
+        {upcoming.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-semibold">Tus próximos viajes</h2>
+              <Link href="/viajes" className="text-action">
+                Ver todos
+              </Link>
+            </div>
+            <MyTripsList items={upcoming.slice(0, 3)} role={tripRole} />
+          </div>
+        ) : (
           <div className="flex flex-col items-center gap-4 rounded-card border border-alternate px-4 py-6">
-            <p className="text-[17px] text-ink-muted">No tenés viajes hoy</p>
+            <p className="text-[17px] text-ink-muted">No tenés viajes próximos</p>
             <Link
               href={role === "conductor" ? "/viajes" : "/buscar"}
               className="flex items-center gap-2 rounded-button bg-action px-6 py-3 font-medium text-white"

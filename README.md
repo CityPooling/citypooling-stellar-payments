@@ -5,6 +5,7 @@ Stellar payment layer for the CityPooling carpooling app, providing wallet conne
 Esta app es una réplica web de la UI de CityPooling con datos mock, hecha para el hackathon de Stellar.
 
 - [docs/CONTEXTO_CITYPOOLING.md](docs/CONTEXTO_CITYPOOLING.md): qué es CityPooling, cómo maneja la plata hoy, cómo está construido y qué busca la integración. Empezá por acá.
+- [docs/HANDOFF.md](docs/HANDOFF.md): qué implementar para Stellar, dónde lo llama la UI y el guion de la demo.
 - [docs/PLAN_CLONACION_UI.md](docs/PLAN_CLONACION_UI.md): plan de trabajo de la demo (pantallas, fases y arquitectura).
 
 ## Correr la demo
