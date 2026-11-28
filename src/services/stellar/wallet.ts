@@ -42,13 +42,6 @@ export interface SignerWallet {
 }
 
 const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
-const PUBLIC_PASSPHRASE = "Public Global Stellar Network ; September 2015";
-
-function networkLabel(passphrase: string): string {
-  if (passphrase === TESTNET_PASSPHRASE) return "Testnet";
-  if (passphrase === PUBLIC_PASSPHRASE) return "Mainnet (Public)";
-  return passphrase;
-}
 
 function short(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
@@ -74,6 +67,11 @@ export function toWalletError(err: unknown, fallback = "La wallet devolvió un e
   }
   if (/(set the wallet first|no wallet has been connected|no active address)/.test(msg)) {
     return new Error("Conectá tu wallet primero.");
+  }
+  if (/passphrase|network.{0,40}(mismatch|match|different|wrong|incorrect)|(mismatch|different|wrong|incorrect).{0,40}network/.test(msg)) {
+    return new Error(
+      "La wallet rechazó la firma por la red: esta app usa Stellar Testnet. Elegí Testnet en la wallet y reintentá.",
+    );
   }
   if (/(not installed|not available|no wallet)/.test(msg)) {
     return new Error("No encontramos esa wallet en el navegador. Instalala o elegí otra.");
@@ -219,21 +217,13 @@ export class StellarWalletsKitSigner implements SignerWallet {
     return StellarWalletsKit;
   }
 
-  /** Corta con un mensaje claro si la wallet está en otra red (p. ej. Mainnet vs Testnet). */
-  private async assertNetwork(kit: KitApi): Promise<void> {
-    let passphrase: string | undefined;
-    try {
-      passphrase = (await kit.getNetwork()).networkPassphrase;
-    } catch {
-      return; // hay wallets (Albedo, hardware) que no informan la red: no bloqueamos
-    }
-    if (passphrase && passphrase !== this.networkPassphrase) {
-      throw new Error(
-        `Tu wallet está en ${networkLabel(passphrase)} y la app usa ${networkLabel(this.networkPassphrase)}. ` +
-          "Cambiá la red en la wallet y volvé a conectar.",
-      );
-    }
-  }
+  /*
+   * No validamos la red con getNetwork(): varias wallets no la informan y otras
+   * informan la equivocada (en producción, una wallet en testnet reportaba
+   * Mainnet y la app no la dejaba conectar). La red se fija al firmar: le pedimos
+   * firmar con la passphrase de testnet y, si la wallet está en otra red, la
+   * rechaza; ese rechazo se traduce en toWalletError.
+   */
 
   async connect(): Promise<ConnectedWallet> {
     const kit = await this.kit();
@@ -248,7 +238,6 @@ export class StellarWalletsKitSigner implements SignerWallet {
       throw toWalletError(err, "No se pudo conectar la wallet.");
     }
     if (!address) throw new Error("La wallet no devolvió ninguna cuenta.");
-    await this.assertNetwork(kit);
     this.connectedAddress = address;
     const chosen = selectedModuleOf(kit);
     return { address, walletId: chosen?.productId, walletName: chosen?.productName };
@@ -288,7 +277,6 @@ export class StellarWalletsKitSigner implements SignerWallet {
       }
     }
     if (expected && active && active !== expected) throw mismatchError(expected, active);
-    await this.assertNetwork(kit);
 
     let signed: { signedTxXdr: string; signerAddress?: string };
     try {

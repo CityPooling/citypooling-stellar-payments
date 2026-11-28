@@ -151,7 +151,9 @@ export class RestTrustlessWorkClient implements TrustlessWorkClient {
     const result = await this.request<
       GetEscrowsFromIndexerResponse[] | GetEscrowsFromIndexerResponse
     >("GET", `/helper/get-escrow-by-contract-ids`, undefined, {
-      contractIds: contractId,
+      // La API espera la lista con corchetes (así la serializa axios en el SDK
+      // oficial); `contractIds=` a secas responde 400 "Validation failed".
+      "contractIds[]": contractId,
       validateOnChain: "true",
     });
     const escrow = Array.isArray(result) ? result[0] : result;
