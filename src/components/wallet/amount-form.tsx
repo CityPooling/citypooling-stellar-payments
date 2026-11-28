@@ -19,6 +19,8 @@ export function AmountForm({
   successTitle,
   buildSteps,
   footnote,
+  successHref,
+  continueLabel = "Volver a Saldo",
 }: {
   title: string;
   intro: string;
@@ -29,6 +31,9 @@ export function AmountForm({
   successTitle: string;
   buildSteps: (user: User, amount: number) => TxStep[];
   footnote?: ReactNode;
+  /** A dónde ir al terminar (se evalúa al final del flujo). Default: /saldo. */
+  successHref?: () => string;
+  continueLabel?: string;
 }) {
   const router = useRouter();
   const user = useCurrentUser();
@@ -46,8 +51,8 @@ export function AmountForm({
       title: flowTitle,
       steps: buildSteps(user, amount),
       successTitle,
-      continueLabel: "Volver a Saldo",
-      onSuccess: () => router.push("/saldo"),
+      continueLabel,
+      onSuccess: () => router.push(successHref?.() ?? "/saldo"),
     });
   }
 

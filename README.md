@@ -37,7 +37,7 @@ Capturas de https://citypooling-stellar.vercel.app del 28/11/2026. En escritorio
 <table>
 <tr>
 <td width="33%"><b>6. Saldo.</b> El saldo real de la cuenta conectada se lee de Horizon; sin wallet muestra "…", nunca un 0 inventado.<br><img src="docs/screenshots/06-saldo.png" alt="Saldo" width="240"></td>
-<td width="33%"><b>7. Cargar saldo.</b> Genera un link de pago de Cosmos Pay en USDC con destino la wallet del usuario.<br><img src="docs/screenshots/07-cargar-con-cosmos-pay.png" alt="Cargar con Cosmos Pay" width="240"></td>
+<td width="33%"><b>7. Cargar saldo.</b> El saldo es el USDC de la wallet del usuario. Cargar genera un link de pago de Cosmos Pay en USDC hacia esa wallet, que se paga desde otra (ver <a href="#recarga-desde-la-app">recarga desde la app</a>).<br><img src="docs/screenshots/07-cargar-con-cosmos-pay.png" alt="Cargar con Cosmos Pay" width="240"></td>
 <td width="33%"><b>8. Vista del conductor.</b> Sus viajes publicados y las peticiones para aceptar o rechazar.<br><img src="docs/screenshots/08-conductor-viaje.png" alt="Viaje del conductor" width="240"></td>
 </tr>
 <tr>
@@ -75,7 +75,26 @@ El conductor recibió **0,99671 USDC**: 1,10 menos la comisión de CityPooling (
 </tr>
 </table>
 
-Para repetirlo: `npm run test:e2e`. Necesita las claves de las cuentas de prueba en `/root/.config/citypooling/testnet-wallets.json` (o en `E2E_WALLETS_FILE`) y al menos 2,20 USDC en la cuenta del pasajero. Cada corrida usa 2,20 USDC del pasajero, que vuelven en parte a él y en parte al conductor. No corre en CI.
+### Recarga desde la app
+
+El saldo de CityPooling es el USDC que el usuario tiene en su propia wallet Stellar; el escrow se fondea desde ahí al reservar, así que CityPooling nunca custodia fondos. **Cargar saldo** trae USDC a esa wallet desde afuera:
+
+1. El usuario elige el monto y la app crea un link de pago de Cosmos Pay en USDC de testnet, con destino su wallet.
+2. La pantalla de la recarga muestra el QR, el link SEP-7 ("Abrir en mi wallet") y "Pagar con la extensión". Este último paga con el `WebClient` de Cosmos desde **otra** cuenta: si la extensión tiene activa la misma cuenta que recibe, la app avisa.
+3. La recarga queda **pendiente** y no suma saldo. La pantalla consulta a Cosmos Pay cada 5 segundos y, cuando el pago llega, la marca **acreditada** con el hash real. El saldo se relee de Horizon.
+
+Probado en producción el 28/11/2026: carga de 0,50 USDC desde la UI, pagada por otra cuenta ([`aa524bd2…`](https://stellar.expert/explorer/testnet/tx/aa524bd2c5c1170052e641af28eef0a5bc5a67feead719f39fe82513ebaa705c)). La pantalla pasó sola a acreditada y Saldo mostró el saldo real.
+
+<table>
+<tr>
+<td width="25%"><b>Monto</b><br><img src="docs/screenshots/15-cargar-monto.png" alt="Cargar saldo" width="200"></td>
+<td width="25%"><b>Pendiente: QR y link</b><br><img src="docs/screenshots/16-recarga-pendiente-qr.png" alt="Recarga pendiente con QR" width="200"></td>
+<td width="25%"><b>Acreditada sola al pagarse</b><br><img src="docs/screenshots/17-recarga-acreditada.png" alt="Recarga acreditada" width="200"></td>
+<td width="25%"><b>Saldo real de la wallet</b><br><img src="docs/screenshots/18-saldo-con-recarga.png" alt="Saldo con la recarga" width="200"></td>
+</tr>
+</table>
+
+Para repetir las pruebas on-chain: `npm run test:e2e`. Necesita las claves de las cuentas de prueba en `/root/.config/citypooling/testnet-wallets.json` (o en `E2E_WALLETS_FILE`) y al menos 2,20 USDC en la cuenta del pasajero. Cada corrida usa 2,20 USDC del pasajero, que vuelven en parte a él y en parte al conductor. No corre en CI.
 
 ## Cuentas de testnet de las pruebas
 

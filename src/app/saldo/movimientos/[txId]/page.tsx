@@ -6,6 +6,9 @@ import { ExternalLink, ReceiptText } from "lucide-react";
 import { TX_META } from "@/components/wallet/transaction-row";
 import { Money } from "@/components/ui/money";
 import { Card, EmptyState, Screen } from "@/components/ui/screen";
+import { TopUpPayment } from "@/components/wallet/top-up-payment";
+
+const STATUS_LABEL = { pendiente: "Pendiente de pago", acreditada: "Acreditada", fallida: "No se completó" } as const;
 import { dateTime } from "@/lib/dates";
 import { explorerUrl } from "@/lib/explorer";
 import { shortAddress, shortHash } from "@/lib/format";
@@ -33,20 +36,31 @@ export default function MovimientoPage() {
           <Icon size={30} />
         </span>
         <p className="text-lg">{meta.label}</p>
-        <Money amount={tx.amount} signed className={`!items-center text-3xl font-bold ${tx.amount > 0 ? "text-action" : ""}`} />
+        <Money
+          amount={tx.amount}
+          signed
+          className={`!items-center text-3xl font-bold ${
+            tx.status === "pendiente" || tx.status === "fallida" ? "text-ink-muted" : tx.amount > 0 ? "text-action" : ""
+          }`}
+        />
       </div>
+      {tx.payment && <TopUpPayment tx={tx} />}
       <Card className="flex flex-col divide-y divide-line">
         <Row label="Detalle" value={tx.description} />
+        {tx.status && <Row label="Estado" value={STATUS_LABEL[tx.status]} />}
         <Row label="Fecha" value={dateTime(tx.createdAt)} />
         <Row label="Wallet" value={<span className="font-mono">{shortAddress(tx.address)}</span>} />
-        <Row
-          label="Transacción"
-          value={
-            <a href={explorerUrl(tx.txHash)} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-mono text-action">
-              {shortHash(tx.txHash)} <ExternalLink size={13} />
-            </a>
-          }
-        />
+        {/* Una recarga pendiente todavía no tiene transacción: su txHash es el id del link. */}
+        {tx.status !== "pendiente" && tx.status !== "fallida" && (
+          <Row
+            label="Transacción"
+            value={
+              <a href={explorerUrl(tx.txHash)} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-mono text-action">
+                {shortHash(tx.txHash)} <ExternalLink size={13} />
+              </a>
+            }
+          />
+        )}
         {tx.bookingId && (
           <Row
             label="Reserva"

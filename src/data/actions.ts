@@ -245,7 +245,7 @@ export function resolveDisputeSteps(disputeId: string, passengerAmount: number, 
   ];
 }
 
-export function topUpSteps(user: User, amount: number): TxStep[] {
+export function topUpSteps(user: User, amount: number, onCreated?: (transactionId: string) => void): TxStep[] {
   return [
     ...ensureWalletStep(),
     {
@@ -253,7 +253,11 @@ export function topUpSteps(user: User, amount: number): TxStep[] {
         servicesMode === "stellar"
           ? `Creando el link de pago de ${formatUsdc(amount)} en Cosmos Pay`
           : `Acreditando ${formatUsdc(amount)} con Cosmos Pay`,
-      run: () => services.payments.topUp(getWalletAddress(user), amount),
+      run: async () => {
+        const result = await services.payments.topUp(getWalletAddress(user), amount);
+        onCreated?.(result.data.id);
+        return result;
+      },
     },
   ];
 }

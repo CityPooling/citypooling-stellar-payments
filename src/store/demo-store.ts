@@ -45,13 +45,33 @@ export const useDemoStore = create<DemoState>()(
       // Una clave por modo: el estado simulado del mock (escrows y saldos
       // inventados) nunca se hidrata en live en el mismo navegador, ni al revés.
       name: `cp-stellar-demo-${MODE}`,
-      version: 3,
-      migrate: () => ({ ...seed(), ...initialSession }) as unknown as DemoState,
+      version: 4,
+      migrate: (persisted, version) => {
+        // v3 -> v4: las recargas de Cosmos Pay pasaron a tener estado y link de
+        // pago. Las creadas antes (sin link, "pago pendiente") nunca se pudieron
+        // pagar: quedan como no completadas en vez de figurar como saldo sumado.
+        if (version === 3 && persisted && typeof persisted === "object") {
+          return migrateLegacyTopUps(persisted as DemoState);
+        }
+        return { ...seed(), ...initialSession } as unknown as DemoState;
+      },
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
     },
   ),
 );
+
+/** Marca como no completadas las recargas viejas que quedaron "pendientes" sin link de pago. */
+export function migrateLegacyTopUps(state: DemoState): DemoState {
+  return {
+    ...state,
+    transactions: (state.transactions ?? []).map((t) =>
+      t.type === "recarga" && !t.status && !t.payment && /pago pendiente/i.test(t.description)
+        ? { ...t, status: "fallida" as const, description: "Recarga con Cosmos Pay (link anterior, sin pagar)" }
+        : t,
+    ),
+  };
+}
 
 export function selectCurrentUser(state: DemoState): User {
   const id = state.activeUserByRole[state.role];
