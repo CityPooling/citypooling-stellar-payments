@@ -88,9 +88,15 @@ describe("StellarWalletsKitSigner", () => {
     await expect(signer(kit).connect()).resolves.toEqual({ address: A, walletId: "varial", walletName: "VARIAL" });
   });
 
-  it("rechaza la conexión si la wallet está en otra red", async () => {
-    const { kit } = fakeKit({ modalPick: "varial", passphrase: PUBLIC });
-    await expect(signer(kit).connect()).rejects.toThrow(/Mainnet.*Testnet/);
+  it("conecta aunque la wallet informe otra red (hay wallets que la informan mal)", async () => {
+    // Caso real: wallet en testnet que reportaba Mainnet y no dejaba conectar.
+    const { kit } = fakeKit({ wallets: { varial: A }, modalPick: "varial", passphrase: PUBLIC });
+    await expect(signer(kit).connect()).resolves.toMatchObject({ address: A });
+  });
+
+  it("si la wallet rechaza la firma por la red, el mensaje lo dice", () => {
+    expect(toWalletError({ code: -1, message: "Network passphrase mismatch" }).message).toMatch(/Testnet/);
+    expect(toWalletError(new Error("Wrong network: switch to TESTNET")).message).toMatch(/Testnet/);
   });
 
   it("si la conexión falla, vuelve a la app de wallet que estaba (no le rompe la firma a otro rol)", async () => {

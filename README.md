@@ -46,7 +46,36 @@ Capturas de https://citypooling-stellar.vercel.app del 28/11/2026. En escritorio
 </tr>
 </table>
 
-Las capturas del ciclo on-chain (reserva fondeada, viaje, liberación y disputa resuelta con sus transacciones en el explorer) se suman cuando estén cargadas las keys de Trustless Work y Cosmos Pay de testnet.
+## Ciclo on-chain probado en testnet
+
+El 28/11/2026, `npm run test:e2e` recorrió los flujos de escrow y de pagos contra Stellar testnet y el deploy de producción. Usó los mismos servicios de la app (escrow, disputas y pagos) y las cuentas de prueba de la tabla de abajo. La única diferencia con el navegador es que firma con las claves de esas cuentas en vez de con una extensión. Las 3 pruebas pasaron.
+
+**1. Escrow: reserva, viaje y pago al conductor.** El escrow es de 1,10 USDC (1,00 de viaje y 0,10 de comisión).
+
+| Paso | Quién firma | Transacción |
+|---|---|---|
+| Crear el escrow (Trustless Work, single-release) | Pasajero | [`5d09d783…`](https://stellar.expert/explorer/testnet/tx/5d09d7834efabd907ac56a508a9aa0242c00255577e60ba7e38cad718597da9e) |
+| Fondear, marcar el viaje hecho, aprobar | Pasajero, conductor, pasajero | ver el [contrato del escrow](https://stellar.expert/explorer/testnet/contract/CBSJPLNO3JN3PYIVO2NI3QKCEXC6VG65EIVIFFXJGH6VRWRIGEF6HFZ3) |
+| Liberar el pago | Pasajero | [`8496ea7b…`](https://stellar.expert/explorer/testnet/tx/8496ea7b8ebde1cb3df290c39f9922c5baeeb2d54e2e64ac180a39c23fc9bd26) |
+
+El conductor recibió **0,99671 USDC**: 1,10 menos la comisión de CityPooling (9,09%) y el 0,3% de Trustless Work. Es lo que calcula la app y lo que confirma Horizon.
+
+**2. Disputa resuelta por la plataforma.** Sobre otro escrow de 1,10 USDC, el pasajero abrió una disputa y CityPooling la resolvió 50/50 del total ([`61229a4d…`](https://stellar.expert/explorer/testnet/tx/61229a4d9a1d60605b477689fdf8d6945daa9454aa083b0f73ea7cd05dbbad5d)). Cada parte recibió **0,498355 USDC** neto de comisiones.
+
+**3. Recarga con Cosmos Pay.** La app creó un link de pago real de 0,50 USDC de testnet a la wallet del pasajero: URI SEP-7 con `asset_code=USDC`, el emisor de testnet y memo. Lo pagó otra cuenta ([`3c53b5dc…`](https://stellar.expert/explorer/testnet/tx/3c53b5dc33f7bc3a0f3b86e4d41456716e8e30b658d19827ce5deae679ed7970)) y **Cosmos Pay lo marcó `SUCCEEDED`**.
+
+<table>
+<tr>
+<td width="50%"><b>Escrow en el explorer</b><br><img src="docs/screenshots/11-escrow-en-explorer.png" alt="Contrato del escrow en stellar.expert" width="420"></td>
+<td width="50%"><b>Liberación firmada por el pasajero</b><br><img src="docs/screenshots/12-liberacion-tx.png" alt="Transacción release_funds" width="420"></td>
+</tr>
+<tr>
+<td width="50%"><b>Disputa resuelta por la plataforma</b><br><img src="docs/screenshots/13-disputa-resuelta-tx.png" alt="Transacción resolve_dispute" width="420"></td>
+<td width="50%"><b>Pago de la recarga de Cosmos Pay</b><br><img src="docs/screenshots/14-recarga-cosmos-pay-tx.png" alt="Pago del link de Cosmos Pay" width="420"></td>
+</tr>
+</table>
+
+Para repetirlo: `npm run test:e2e`. Necesita las claves de las cuentas de prueba en `/root/.config/citypooling/testnet-wallets.json` (o en `E2E_WALLETS_FILE`) y al menos 2,20 USDC en la cuenta del pasajero. Cada corrida usa 2,20 USDC del pasajero, que vuelven en parte a él y en parte al conductor. No corre en CI.
 
 ## Cuentas de testnet de las pruebas
 
@@ -63,23 +92,26 @@ Para reservar, el pasajero necesita USDC de testnet: se pide gratis en [faucet.c
 ## Pruebas
 
 ```bash
-npm test                 # 87 tests unitarios y de flujo (mock y testnet con clientes de prueba)
+npm test                 # 90 tests unitarios y de flujo (mock y testnet con clientes de prueba)
 npm run smoke:live       # chequeo live del deploy y de las cuentas de testnet
+npm run test:e2e         # ciclo on-chain real en testnet (mueve USDC de testnet; no corre en CI)
 ```
 
 Resultado del 28/11/2026 sobre https://citypooling-stellar.vercel.app:
 
 | Prueba | Resultado |
 |---|---|
-| Lint, typecheck, build y 87 tests (local y CI) | Pasan |
+| Lint, typecheck, build y 90 tests (local y CI) | Pasan |
 | Páginas principales y `GET /api/stellar/config` del deploy | Pasan (200, red testnet, emisor de USDC de testnet) |
 | `PLATFORM_ADDRESS` cargada en el servidor | Pasa (cuenta de plataforma de la tabla) |
 | Las 3 cuentas existen en testnet con XLM y trustline de USDC | Pasan |
 | Selector de wallets en Chromium sobre producción | Pasa: lista Cosmos Pay Wallet, Varial (Freighter), xBull, Albedo, Rabet, LOBSTR y Hana, sin errores de consola |
 | Recorrido de 10 pantallas en Chromium sobre producción (ver [Recorrido por la demo](#recorrido-por-la-demo)) | Pasa, sin errores de consola |
-| Sin key, Trustless Work y Cosmos Pay responden un error que nombra la variable (no simulan) | Pasan (503) |
-| Ciclo de escrow on-chain (reserva, fondeo, viaje, aprobación, liberación y disputa) | Pendiente: falta `TRUSTLESS_WORK_API_KEY` en Vercel y USDC en la cuenta del pasajero |
-| Recarga con Cosmos Pay | Pendiente: falta una `COSMOS_PAY_API_KEY` de testnet (`dv_…`) válida |
+| Sin key, Trustless Work y Cosmos Pay responden un error que nombra la variable (no simulan) | Pasan (503, antes de cargar las keys) |
+| Keys de Trustless Work y Cosmos Pay (`dv_`) en el deploy | Pasan: las dos autentican |
+| Escrow on-chain: crear, fondear, viaje hecho, aprobar y liberar (`test:e2e`) | Pasa, ver [Ciclo on-chain](#ciclo-on-chain-probado-en-testnet) |
+| Disputa on-chain resuelta por la plataforma (`test:e2e`) | Pasa |
+| Recarga con Cosmos Pay: link real, pagado on-chain, `SUCCEEDED` (`test:e2e`) | Pasa |
 
 ## Correr la demo
 

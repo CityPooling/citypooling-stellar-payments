@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "smoke:live": "node scripts/smoke-live.mjs",
+    "test:e2e": "vitest run --config vitest.e2e.config.mts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
