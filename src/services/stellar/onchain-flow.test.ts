@@ -21,6 +21,10 @@ const userById = (id: string) => state().users.find((u) => u.id === id)!;
 const balance = (address: string) => state().balances[address] ?? 0;
 const passenger = () => userById(USER_IDS.pasajera);
 const driver = () => userById(USER_IDS.conductor);
+/** Lo que responde el stub de Horizon (stubHorizonWithUsdc) para cualquier cuenta. */
+const HORIZON_USDC = 1000;
+const txOf = (address: string, type: string) =>
+  state().transactions.find((t) => t.address === address && t.type === type);
 
 function newBooking(overrides: Partial<Booking> = {}): Booking {
   const trip = state().trips.find((t) => t.id === "t_manana_martin")!;
@@ -81,9 +85,6 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
   it("recorre create -> fund -> complete -> approve -> release firmando y enviando", async () => {
     const rt = testnetRuntime();
     const { escrow } = services(rt);
-    const passengerBefore = balance(passenger().stellarAddress);
-    const driverBefore = balance(driver().stellarAddress);
-    const platformBefore = balance(PLATFORM_ADDRESS);
 
     const escrowId = await createdEscrowId(rt);
     // El deploy pasó por el cliente de Trustless Work: el contractId tiene pinta real.
@@ -91,7 +92,10 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     expect(state().escrows[escrowId].status).toBe("creado");
 
     await escrow.fund(escrowId);
-    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65, 7);
+    // En live el saldo de una wallet real sale de Horizon, no de una resta local
+    // (el stub de Horizon responde 1000 USDC).
+    expect(balance(passenger().stellarAddress)).toBe(HORIZON_USDC);
+    expect(txOf(passenger().stellarAddress, "escrow_fondeo")?.amount).toBeCloseTo(-1.65, 7);
     expect(state().escrows[escrowId].status).toBe("fondeado");
 
     await escrow.markCompleted(escrowId);
@@ -109,8 +113,13 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     // La comisión es la que cobra el contrato con el porcentaje redondeado que se
     // le manda (9,09% de 1,65 = 0,149985), y además va el 0,3% de Trustless Work.
     const platformFee = (1.65 * 9.09) / 100;
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.65 - platformFee - 1.65 * TW_PROTOCOL_FEE, 6);
-    expect(balance(PLATFORM_ADDRESS)).toBeCloseTo(platformBefore + platformFee, 6);
+    expect(state().escrows[escrowId].platformFee).toBeCloseTo(platformFee, 7);
+    expect(txOf(driver().stellarAddress, "escrow_liberacion")?.amount).toBeCloseTo(
+      1.65 - platformFee - 1.65 * TW_PROTOCOL_FEE,
+      6,
+    );
+    expect(balance(driver().stellarAddress)).toBe(HORIZON_USDC);
+    expect(balance(PLATFORM_ADDRESS)).toBe(HORIZON_USDC);
 
     // El estado del cliente de Trustless Work coincide con la proyección.
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
@@ -130,8 +139,6 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
   it("resuelve una disputa repartiendo y liberando on-chain", async () => {
     const rt = testnetRuntime();
     const { escrow, disputes } = services(rt);
-    const driverBefore = balance(driver().stellarAddress);
-    const passengerBefore = balance(passenger().stellarAddress);
 
     const escrowId = await createdEscrowId(rt);
     await escrow.fund(escrowId);
@@ -158,9 +165,11 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
 
     expect(state().escrows[escrowId].status).toBe("resuelto");
     const keep = 1 - netFeeRate(state().escrows[escrowId].platformFee, 1.65);
-    // Pasajero: -1.65 (fondeo) + 1.1 neto de comisiones. Conductor: 0.55 neto.
-    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65 + 1.1 * keep, 4);
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 0.55 * keep, 4);
+    // Cada parte recibe su reparto neto de comisiones; el saldo lo dice Horizon.
+    expect(txOf(passenger().stellarAddress, "resolucion_disputa")?.amount).toBeCloseTo(1.1 * keep, 6);
+    expect(txOf(driver().stellarAddress, "resolucion_disputa")?.amount).toBeCloseTo(0.55 * keep, 6);
+    expect(balance(passenger().stellarAddress)).toBe(HORIZON_USDC);
+    expect(balance(driver().stellarAddress)).toBe(HORIZON_USDC);
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
     expect(onChain.flags?.resolved).toBe(true);
   });

@@ -22,12 +22,12 @@ import {
   appendEvent,
   assertStatus,
   getEscrowOrThrow,
-  moveFunds,
   randomHash,
   recordTransaction,
   round,
   saveEscrow,
 } from "../mock/ledger";
+import { applyBalanceChange } from "./balances";
 import { runOnChain, signAndSend } from "./on-chain";
 import { buildEscrowRoles, toTrustlessWorkRoles } from "./roles";
 import { getStellarRuntime, type StellarRuntime } from "./runtime";
@@ -205,7 +205,7 @@ export class StellarEscrowService implements EscrowService {
         }),
       current.roles.approver,
     );
-    moveFunds(current.roles.approver, -current.amount);
+    await applyBalanceChange(rt, current.roles.approver, -current.amount);
     recordTransaction({
       address: current.roles.approver,
       type: "escrow_fondeo",
@@ -275,8 +275,8 @@ export class StellarEscrowService implements EscrowService {
     // Trustless Work (este último solo existe on-chain).
     const protocolFee = rt.config.mode.trustlessWork === "testnet" ? round(current.amount * TW_PROTOCOL_FEE) : 0;
     const driverAmount = round(current.amount - current.platformFee - protocolFee);
-    moveFunds(current.roles.receiver, driverAmount);
-    moveFunds(current.roles.platformAddress, current.platformFee);
+    await applyBalanceChange(rt, current.roles.receiver, driverAmount);
+    await applyBalanceChange(rt, current.roles.platformAddress, current.platformFee);
     recordTransaction({
       address: current.roles.receiver,
       type: "escrow_liberacion",
@@ -310,7 +310,7 @@ export class StellarEscrowService implements EscrowService {
 
     const txHash = randomHash();
     if (current.status === "fondeado") {
-      moveFunds(current.roles.approver, current.amount);
+      await applyBalanceChange(rt, current.roles.approver, current.amount);
       recordTransaction({
         address: current.roles.approver,
         type: "escrow_reembolso",

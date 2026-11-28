@@ -14,6 +14,7 @@ export default function SaldoPage() {
   const user = useCurrentUser();
   const address = useWalletAddress(user);
   const wallet = useWalletBalance(address);
+  const known = wallet.balance !== undefined;
   const balance = wallet.balance ?? 0;
   const escrows = useDemoStore((s) => s.escrows);
   const allTransactions = useDemoStore((s) => s.transactions);
@@ -52,10 +53,11 @@ export default function SaldoPage() {
           <div>
             <p className="text-ink-muted">Saldo disponible</p>
             <p className="leading-tight font-bold whitespace-nowrap text-action">
-              <span className="text-[34px]">{formatUsdc(balance).replace(" USDC", "")}</span>{" "}
+              {/* Sin saldo conocido (sin wallet o leyendo por primera vez) no mostramos un 0 falso. */}
+              <span className="text-[34px]">{known ? formatUsdc(balance).replace(" USDC", "") : "…"}</span>{" "}
               <span className="text-lg">USDC</span>
             </p>
-            <p className="text-ink-muted">≈ {formatArs(balance)}</p>
+            <p className="text-ink-muted">≈ {known ? formatArs(balance) : "…"}</p>
             {wallet.status === "disconnected" && (
               <p className="mt-1 text-sm text-ink-muted">Conectá tu wallet para ver tu saldo real.</p>
             )}
@@ -91,7 +93,9 @@ export default function SaldoPage() {
           )}
           <div className="text-right">
             <p className="text-ink-muted">Saldo total</p>
-            <p className="text-xl font-bold">{formatUsdc(balance + (user.role === "conductor" ? toCollect : held))}</p>
+            <p className="text-xl font-bold">
+              {known ? formatUsdc(balance + (user.role === "conductor" ? toCollect : held)) : "…"}
+            </p>
           </div>
         </div>
       </section>

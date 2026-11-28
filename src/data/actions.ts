@@ -21,7 +21,15 @@ export function quoteBooking(trip: Trip) {
 
 function ensureWalletStep(): TxStep[] {
   if (services.wallet.getConnection()) return [];
-  return [{ label: "Conectando tu wallet Stellar", run: async () => void (await services.wallet.connect()) }];
+  return [
+    {
+      label: "Conectando tu wallet Stellar",
+      // Se vuelve a mirar al correr: un paso anterior (o un Reintentar) pudo haberla conectado.
+      run: async () => {
+        if (!services.wallet.getConnection()) await services.wallet.connect();
+      },
+    },
+  ];
 }
 
 export function requestSeatSteps(trip: Trip, passenger: User, driver: User): { steps: TxStep[]; bookingId: string } {
@@ -101,15 +109,20 @@ export function acceptBooking(bookingId: string): void {
   state().updateBooking(bookingId, { status: "aceptada" });
 }
 
-export function refundBookingSteps(booking: Booking, finalStatus: "rechazada" | "cancelada"): TxStep[] {
+export function refundBookingSteps(
+  booking: Booking,
+  finalStatus: "rechazada" | "cancelada",
+  opts: { connectWallet?: boolean; passengerName?: string } = {},
+): TxStep[] {
+  const whose = opts.passengerName ? ` de ${opts.passengerName}` : "";
   if (refundNeedsDispute(booking)) {
     const escrow = state().escrows[booking.escrowId!];
     // Firma quien corta la reserva: el pasajero si cancela, el conductor si rechaza.
     const signer = finalStatus === "cancelada" ? escrow.roles.approver : escrow.roles.serviceProvider;
     return [
-      ...ensureWalletStep(),
+      ...(opts.connectWallet === false ? [] : ensureWalletStep()),
       {
-        label: "Pidiendo el reembolso del escrow a CityPooling",
+        label: `Pidiendo el reembolso${whose} a CityPooling`,
         run: async () => {
           const result = await services.disputes.open({
             escrowId: escrow.id,
@@ -129,7 +142,9 @@ export function refundBookingSteps(booking: Booking, finalStatus: "rechazada" | 
   }
   return [
     {
-      label: "Devolviendo los fondos del escrow al pasajero",
+      label: opts.passengerName
+        ? `Devolviendo los fondos del escrow a ${opts.passengerName}`
+        : "Devolviendo los fondos del escrow al pasajero",
       run: async () => {
         const result = booking.escrowId ? await services.escrow.refund(booking.escrowId) : undefined;
         state().updateBooking(booking.id, { status: finalStatus });
@@ -141,8 +156,13 @@ export function refundBookingSteps(booking: Booking, finalStatus: "rechazada" | 
 
 export function startTripSteps(trip: Trip): TxStep[] {
   const pending = activeBookingsForTrip(state().bookings, trip.id).filter((b) => b.status === "pendiente");
+  const nameOf = (b: Booking) => state().users.find((u) => u.id === b.passengerId)?.firstName;
   return [
-    ...pending.flatMap((b) => refundBookingSteps(b, "rechazada")),
+    // Una sola conexión de wallet para todos los reembolsos (y no una por petición).
+    ...(pending.some(refundNeedsDispute) ? ensureWalletStep() : []),
+    ...pending.flatMap((b) =>
+      refundBookingSteps(b, "rechazada", { connectWallet: false, passengerName: pending.length > 1 ? nameOf(b) : undefined }),
+    ),
     {
       label: "Iniciando el viaje",
       run: async () => {

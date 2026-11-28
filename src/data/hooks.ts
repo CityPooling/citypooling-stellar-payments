@@ -121,7 +121,9 @@ export function useWalletBalance(address: string): WalletBalance {
     };
   }, [live, shouldFetch, refresh]);
 
-  const known = status === "ready" || (status === "loading" && stored !== undefined);
+  // Mientras haya un valor guardado lo seguimos mostrando, también si una relectura
+  // falla: un error pasajero de Horizon no tiene que convertir el saldo en 0.
+  const known = status === "ready" || (status !== "disconnected" && stored !== undefined);
   return { balance: known ? (stored ?? 0) : undefined, status, error, refresh };
 }
 

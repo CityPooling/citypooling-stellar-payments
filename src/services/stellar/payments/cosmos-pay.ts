@@ -31,6 +31,24 @@ interface CosmosPayIntentResponse {
   destination?: string;
 }
 
+/** Body de POST /payment-intents/pay para cobrar en USDC (código + emisor de la red). */
+export function cosmosPayIntentBody(input: {
+  destination: string;
+  amount: string;
+  usdc: { code: string; issuer: string };
+  msg?: string;
+}) {
+  return {
+    chain: "stellar" as const,
+    destination: input.destination,
+    amount: input.amount,
+    assetCode: input.usdc.code,
+    assetIssuer: input.usdc.issuer,
+    // El campo de nota en Cosmos Pay se llama `msg`.
+    ...(input.msg ? { msg: input.msg } : {}),
+  };
+}
+
 export class CosmosPayError extends Error {
   constructor(
     message: string,
@@ -67,9 +85,13 @@ export class CosmosPayProvider implements PaymentProvider {
   private async request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     const res = await fetch(this.base + path, {
       method,
+      // Mismos headers que el SDK oficial (@cosmosapp/pay_sdk 2.5, REST.buildHeaders):
+      // Bearer y además `apikey`, que es el que lee el gateway.
       headers: {
         "Content-Type": "application/json",
+        Accept: "application/json",
         Authorization: `Bearer ${this.cfg.cosmosPay.apiKey}`,
+        apikey: this.cfg.cosmosPay.apiKey ?? "",
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: "no-store",
@@ -89,21 +111,27 @@ export class CosmosPayProvider implements PaymentProvider {
     return parsed as T;
   }
 
-  private checkoutUrl(id: string, link?: string): string {
+  /**
+   * Link para pagar el intent. Un `pay` intent devuelve el URI SEP-7 (`uri`) y su
+   * QR; el checkout alojado (`payments.cosmospay.lat/{id}`) usa ids de payment
+   * link, no de intent, así que solo lo armamos como último recurso.
+   */
+  private checkoutUrl(id: string, link?: string, uri?: string): string {
     if (link) return link;
+    if (uri) return uri;
     return `${this.cfg.cosmosPay.checkoutUrl.replace(/\/$/, "")}/${id}`;
   }
 
   async createPaymentIntent(input: CreatePaymentIntentInput): Promise<PaymentIntent> {
     const destination = input.destination ?? this.destination;
-    const res = await this.request<CosmosPayIntentResponse>("POST", "/payment-intents/pay", {
-      chain: "stellar",
+    // La API identifica el asset por código + emisor (así lo arma resolveIntentBody
+    // del SDK oficial). Un `asset: "USDC"` suelto se descarta y el intent queda en XLM.
+    const res = await this.request<CosmosPayIntentResponse>("POST", "/payment-intents/pay", cosmosPayIntentBody({
       destination,
       amount: input.amount,
-      asset: this.cfg.usdc.code,
-      // El campo de nota en Cosmos Pay se llama `msg` (verificado en el SKILL.md).
+      usdc: this.cfg.usdc,
       msg: input.memo,
-    });
+    }));
     return {
       mode: this.mode,
       provider: this.name,
@@ -111,7 +139,7 @@ export class CosmosPayProvider implements PaymentProvider {
       status: res.status ?? "PENDING",
       uri: res.uri,
       qr: res.qr,
-      checkoutUrl: this.checkoutUrl(res.id, res.link),
+      checkoutUrl: this.checkoutUrl(res.id, res.link, res.uri),
       amount: res.amount ?? input.amount,
       destination: res.destination ?? destination,
       isMock: false,

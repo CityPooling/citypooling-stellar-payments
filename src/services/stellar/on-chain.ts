@@ -36,10 +36,14 @@ export async function signAndSend(
   }
   let txHash = await txHashFromSignedXdr(signed, rt.config.networkPassphrase);
   if (!txHash) {
-    // Solo pasa con XDR que no es Stellar (runtimes de prueba). En una wallet real
-    // lo dejamos registrado: el link al explorer de esta operación no va a andar.
-    if (!rt.wallet.isMock) console.error("[stellar] no se pudo calcular el hash de la transacción firmada");
-    txHash = randomHash();
+    if (rt.wallet.isMock) {
+      txHash = randomHash(); // runtimes de prueba: el XDR no es una transacción Stellar
+    } else {
+      // Con una wallet real no inventamos un hash: queda vacío y el link de la
+      // operación apunta al contrato del escrow (ver explorerLink).
+      console.error("[stellar] no se pudo calcular el hash de la transacción firmada");
+      txHash = "";
+    }
   }
   return { txHash, contractId: submit.contractId };
 }

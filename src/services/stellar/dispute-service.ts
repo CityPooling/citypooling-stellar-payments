@@ -17,15 +17,15 @@ import {
   appendEvent,
   assertStatus,
   getEscrowOrThrow,
-  moveFunds,
   randomId,
   recordTransaction,
   round,
 } from "../mock/ledger";
+import { applyBalanceChange } from "./balances";
 import { TW_PROTOCOL_FEE } from "./escrow-service";
 import { runOnChain } from "./on-chain";
 import { getStellarRuntime, type StellarRuntime } from "./runtime";
-import { txExplorerUrl } from "./stellar-utils";
+import { contractExplorerUrl, txExplorerUrl } from "./stellar-utils";
 
 /**
  * Fracción que el contrato descuenta de cada distribución: la comisión de la
@@ -33,6 +33,13 @@ import { txExplorerUrl } from "./stellar-utils";
  */
 export function netFeeRate(platformFee: number, amount: number): number {
   return (amount > 0 ? platformFee / amount : 0) + TW_PROTOCOL_FEE;
+}
+
+/** Link de la operación: la transacción si hay hash, si no el contrato del escrow. */
+function explorerLink(rt: StellarRuntime, txHash: string, contractId: string): string {
+  return txHash
+    ? txExplorerUrl(rt.config.explorerBase, txHash)
+    : contractExplorerUrl(rt.config.explorerBase, contractId);
 }
 
 function getDisputeOrThrow(disputeId: string): Dispute {
@@ -71,7 +78,7 @@ export class StellarDisputeService implements DisputeService {
       status: "abierta",
       createdAt: new Date().toISOString(),
     });
-    return { txHash, explorerUrl: txExplorerUrl(rt.config.explorerBase, txHash), data: dispute };
+    return { txHash, explorerUrl: explorerLink(rt, txHash, current.contractId), data: dispute };
   }
 
   async resolve(input: ResolveDisputeInput): Promise<TxResult<Dispute>> {
@@ -116,7 +123,7 @@ export class StellarDisputeService implements DisputeService {
       ? round(total * (current.platformFee / current.amount))
       : round(current.amount - total);
     if (passengerNet > 0) {
-      moveFunds(current.roles.approver, passengerNet);
+      await applyBalanceChange(rt, current.roles.approver, passengerNet);
       recordTransaction({
         address: current.roles.approver,
         type: "resolucion_disputa",
@@ -128,7 +135,7 @@ export class StellarDisputeService implements DisputeService {
       });
     }
     if (driverNet > 0) {
-      moveFunds(current.roles.receiver, driverNet);
+      await applyBalanceChange(rt, current.roles.receiver, driverNet);
       recordTransaction({
         address: current.roles.receiver,
         type: "resolucion_disputa",
@@ -139,7 +146,7 @@ export class StellarDisputeService implements DisputeService {
         escrowId: current.id,
       });
     }
-    if (platformShare > 0) moveFunds(current.roles.platformAddress, platformShare);
+    if (platformShare > 0) await applyBalanceChange(rt, current.roles.platformAddress, platformShare);
     appendEvent(current, "disputa_resuelta", current.roles.disputeResolver, txHash, "resuelto");
     const resolved = saveDispute({
       ...dispute,
@@ -153,7 +160,7 @@ export class StellarDisputeService implements DisputeService {
         resolvedAt: new Date().toISOString(),
       },
     });
-    return { txHash, explorerUrl: txExplorerUrl(rt.config.explorerBase, txHash), data: resolved };
+    return { txHash, explorerUrl: explorerLink(rt, txHash, current.contractId), data: resolved };
   }
 
   async get(disputeId: string): Promise<Dispute> {
