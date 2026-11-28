@@ -2,15 +2,49 @@
 
 Stellar payment layer for the CityPooling carpooling app, providing wallet connection, Trustless Work escrow, and Cosmos Pay USDC settlement. It handles the on-chain money flows that back carpool rides — letting users connect a Stellar wallet, hold ride payments in escrow until completion, and settle in USDC via Cosmos Pay.
 
-Esta app es una réplica web de la UI de CityPooling con datos mock, hecha para el hackathon de Stellar.
+Esta app es una réplica web de la UI de CityPooling, hecha para el hackathon de Stellar, con perfiles y viajes de ejemplo y los pagos sobre Stellar testnet.
 
-**Demo en vivo: https://citypooling-stellar-payments.vercel.app**
+**Demo en vivo (Stellar testnet): https://citypooling-stellar.vercel.app**
+
+La demo anterior, todo simulado, sigue en https://citypooling-stellar-payments.vercel.app.
 
 Abrila desde el celular o en una ventana angosta. Corre live sobre Stellar testnet: la wallet es real (Varial/Freighter, xBull, Albedo, Cosmos Pay Wallet, …), los escrows son contratos de Trustless Work y las recargas son links de pago de Cosmos Pay. Es testnet: no se mueve dinero real. Los perfiles y viajes publicados son de ejemplo; reservas, escrows y disputas se crean on-chain desde la app.
 
 - [docs/CONTEXTO_CITYPOOLING.md](docs/CONTEXTO_CITYPOOLING.md): qué es CityPooling, cómo maneja la plata hoy, cómo está construido y qué busca la integración. Empezá por acá.
 - [docs/HANDOFF.md](docs/HANDOFF.md): qué implementar para Stellar, dónde lo llama la UI y el guion de la demo.
 - [docs/PLAN_CLONACION_UI.md](docs/PLAN_CLONACION_UI.md): plan de trabajo de la demo (pantallas, fases y arquitectura).
+
+## Cuentas de testnet de las pruebas
+
+Estas son las cuentas de Stellar testnet con las que se probó la demo. Se crearon el 28/11/2026, se fondearon con XLM por Friendbot y tienen la trustline de USDC de testnet (emisor `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Las claves públicas están también en [docs/testnet-accounts.json](docs/testnet-accounts.json). Las secretas no están en el repo: para importarlas en una wallet, pedíselas a quien las generó.
+
+| Rol | Cuenta | Para qué |
+|---|---|---|
+| Pasajero | [`GBJL3VFDXTAH3LJIWL4UFNM4T5GVVXFKVTASOUBOCNIHUDUCK5EUERZ6`](https://stellar.expert/explorer/testnet/account/GBJL3VFDXTAH3LJIWL4UFNM4T5GVVXFKVTASOUBOCNIHUDUCK5EUERZ6) | Reserva, fondea el escrow, aprueba y libera. |
+| Conductor | [`GBICXF3GQKHY6D3I34V7T3OEUTL7PH6XYC6HNCIRSMQTFTSN2YKNY5F7`](https://stellar.expert/explorer/testnet/account/GBICXF3GQKHY6D3I34V7T3OEUTL7PH6XYC6HNCIRSMQTFTSN2YKNY5F7) | Marca el viaje hecho y cobra. |
+| Plataforma | [`GASI7DN2KH73TV6XWQ3O3SNG4FH5RDHKHO4OLTJ4IVWEGEHUMQIYGU7L`](https://stellar.expert/explorer/testnet/account/GASI7DN2KH73TV6XWQ3O3SNG4FH5RDHKHO4OLTJ4IVWEGEHUMQIYGU7L) | `PLATFORM_ADDRESS` y `DISPUTE_RESOLVER_ADDRESS`: cobra la comisión y resuelve disputas. El admin la conecta para resolver. |
+
+Para reservar, el pasajero necesita USDC de testnet: se pide gratis en [faucet.circle.com](https://faucet.circle.com) eligiendo Stellar testnet.
+
+## Pruebas
+
+```bash
+npm test                 # 87 tests unitarios y de flujo (mock y testnet con clientes de prueba)
+npm run smoke:live       # chequeo live del deploy y de las cuentas de testnet
+```
+
+Resultado del 28/11/2026 sobre https://citypooling-stellar.vercel.app:
+
+| Prueba | Resultado |
+|---|---|
+| Lint, typecheck, build y 87 tests (local y CI) | Pasan |
+| Páginas principales y `GET /api/stellar/config` del deploy | Pasan (200, red testnet, emisor de USDC de testnet) |
+| `PLATFORM_ADDRESS` cargada en el servidor | Pasa (cuenta de plataforma de la tabla) |
+| Las 3 cuentas existen en testnet con XLM y trustline de USDC | Pasan |
+| Selector de wallets en Chromium sobre producción | Pasa: lista Cosmos Pay Wallet, Varial (Freighter), xBull, Albedo, Rabet, LOBSTR y Hana, sin errores de consola |
+| Sin key, Trustless Work y Cosmos Pay responden un error que nombra la variable (no simulan) | Pasan (503) |
+| Ciclo de escrow on-chain (reserva, fondeo, viaje, aprobación, liberación y disputa) | Pendiente: falta `TRUSTLESS_WORK_API_KEY` en Vercel y USDC en la cuenta del pasajero |
+| Recarga con Cosmos Pay | Pendiente: falta una `COSMOS_PAY_API_KEY` de testnet (`dv_…`) válida |
 
 ## Correr la demo
 
@@ -31,7 +65,7 @@ npm run lint
 
 ## Deploy de la demo
 
-La demo está en Vercel, en el proyecto `citypooling-stellar-payments`. El link público de arriba es el deploy de producción del proyecto. Para actualizarlo:
+La demo live está en Vercel, en el proyecto `citypooling-stellar` (https://citypooling-stellar.vercel.app). La demo simulada anterior está en el proyecto `citypooling-stellar-payments`, en otro equipo de Vercel. Para actualizar un deploy:
 
 1. Tener la [CLI de Vercel](https://vercel.com/docs/cli) con una sesión iniciada (`npx vercel login`) en una cuenta con acceso al equipo de Vercel donde está el proyecto.
 2. Pararse en `main` actualizado y con el árbol limpio: se publica lo que hay en la carpeta, incluidos los cambios sin commitear.
@@ -43,7 +77,7 @@ npm run lint && npm run typecheck && npm test
 npx vercel deploy --prod
 ```
 
-La primera vez en una máquina nueva, la CLI pregunta a qué proyecto vincular la carpeta: elegí el proyecto existente `citypooling-stellar-payments`. El vínculo queda en `.vercel/`, que está en `.gitignore`.
+La primera vez en una máquina nueva, la CLI pregunta a qué proyecto vincular la carpeta: elegí el proyecto existente (`citypooling-stellar` para la demo live). El vínculo queda en `.vercel/`, que está en `.gitignore`. El proyecto tiene que tener el preset de framework en Next.js: si se crea desde la CLI queda en "Other" y todas las rutas dan 404.
 
 - **Usá `--prod`.** Sin esa opción, Vercel genera un deploy de preview con otro link, y los previews de este proyecto piden iniciar sesión en Vercel: el jurado no podría abrirlos.
 - **Variables de entorno.** La app es live por defecto. Cargá en Vercel (Settings → Environment Variables) las de `.env.example`: como mínimo `TRUSTLESS_WORK_API_KEY`, `PLATFORM_ADDRESS` y `COSMOS_PAY_API_KEY`, y volvé a desplegar. Si falta alguna, el panel de demo lo avisa y la operación que la necesita falla con un mensaje claro (no se simula nada). Las claves son secretos del servidor: nunca con prefijo `NEXT_PUBLIC_`. Si quedó cargada `NEXT_PUBLIC_SERVICES=mock` de antes, borrala.

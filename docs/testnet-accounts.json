@@ -1,0 +1,11 @@
+{
+  "network": "testnet",
+  "note": "Cuentas de Stellar testnet usadas en las pruebas de la demo. Solo claves públicas: las secretas nunca van al repo.",
+  "createdAt": "2026-11-28",
+  "usdc": { "code": "USDC", "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+  "accounts": {
+    "pasajero": "GBJL3VFDXTAH3LJIWL4UFNM4T5GVVXFKVTASOUBOCNIHUDUCK5EUERZ6",
+    "conductor": "GBICXF3GQKHY6D3I34V7T3OEUTL7PH6XYC6HNCIRSMQTFTSN2YKNY5F7",
+    "plataforma": "GASI7DN2KH73TV6XWQ3O3SNG4FH5RDHKHO4OLTJ4IVWEGEHUMQIYGU7L"
+  }
+}

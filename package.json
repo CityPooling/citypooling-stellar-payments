@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "smoke:live": "node scripts/smoke-live.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
