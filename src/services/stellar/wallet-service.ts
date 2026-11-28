@@ -1,47 +1,65 @@
 /**
  * Implementación Stellar de la WalletService del scaffold.
  *
- * - connect(): en testnet abre Stellar Wallets Kit (authModal) y guarda la
- *   dirección real; en mock devuelve la dirección del usuario activo según el rol
- *   (igual que el mock del scaffold). La conexión se guarda en el store por usuario.
- * - getBalance(): en testnet lee el saldo USDC real por Horizon; en mock, del store.
+ * - connect(): abre Stellar Wallets Kit (authModal) y guarda la dirección real,
+ *   por usuario de la demo, en el store. Con una wallet mock (runtimes de prueba)
+ *   devuelve la dirección del fixture del usuario activo.
+ * - getBalance(): saldo USDC real por Horizon; con wallet mock, del store.
+ *
+ * Solo necesita la red (config pública), no las keys de Trustless Work ni de
+ * Cosmos Pay: conectar la wallet y ver el saldo anda aunque falte esa config.
  */
 
 import type { StellarAddress, Usdc } from "@/domain/types";
 import { getCurrentUser, useDemoStore } from "@/store/demo-store";
 import type { WalletConnection, WalletService } from "../interfaces";
 import { balanceOf } from "../mock/ledger";
-import { getStellarRuntime, mockWallet, type StellarRuntime } from "./runtime";
+import { getWalletContext, mockWallet, type WalletContext } from "./runtime";
 import { fetchUsdcBalance } from "./stellar-utils";
 
 export class StellarWalletService implements WalletService {
-  constructor(private readonly runtime: () => Promise<StellarRuntime> = getStellarRuntime) {}
+  constructor(private readonly context: () => Promise<WalletContext> = getWalletContext) {}
 
   async connect(): Promise<WalletConnection> {
-    const rt = await this.runtime();
+    const ctx = await this.context();
     const user = getCurrentUser();
 
     let connection: WalletConnection;
-    if (rt.config.mode.trustlessWork === "testnet") {
-      const { address } = await rt.wallet.connect();
-      connection = { address, walletName: rt.wallet.walletName };
+    if (!ctx.wallet.isMock) {
+      const { address } = await ctx.wallet.connect();
+      connection = { address, walletName: ctx.wallet.walletName };
     } else {
       mockWallet().setAddress(user.stellarAddress);
-      connection = { address: user.stellarAddress, walletName: rt.wallet.walletName };
+      connection = { address: user.stellarAddress, walletName: ctx.wallet.walletName };
     }
 
     useDemoStore.setState((s) => ({
       walletByUser: { ...s.walletByUser, [user.id]: connection },
     }));
+
+    // El saldo que muestra la app es el real de la cuenta recién conectada (Horizon).
+    if (!ctx.wallet.isMock) {
+      try {
+        const balance = await this.getBalance(connection.address);
+        useDemoStore.setState((s) => ({ balances: { ...s.balances, [connection.address]: balance } }));
+      } catch (err) {
+        console.warn("[wallet] conectada, pero no se pudo leer el saldo en Horizon", err);
+      }
+    }
     return connection;
   }
 
   async disconnect(): Promise<void> {
-    const rt = await this.runtime();
-    if (rt.config.mode.trustlessWork === "testnet") {
-      await rt.wallet.disconnect();
-    }
+    const ctx = await this.context();
     const user = getCurrentUser();
+    const others = Object.entries(useDemoStore.getState().walletByUser).some(
+      ([id, c]) => id !== user.id && !!c,
+    );
+    // La sesión del kit es una sola para todo el navegador: si otro rol de la demo
+    // sigue conectado, no la cerramos o le cortaríamos la firma a ese rol.
+    if (!ctx.wallet.isMock && !others) {
+      await ctx.wallet.disconnect();
+    }
     useDemoStore.setState((s) => ({
       walletByUser: { ...s.walletByUser, [user.id]: null },
     }));
@@ -53,9 +71,9 @@ export class StellarWalletService implements WalletService {
   }
 
   async getBalance(address: StellarAddress): Promise<Usdc> {
-    const rt = await this.runtime();
-    if (rt.config.mode.trustlessWork === "testnet") {
-      return fetchUsdcBalance(address, rt.config.network, rt.config.usdc);
+    const ctx = await this.context();
+    if (!ctx.wallet.isMock) {
+      return fetchUsdcBalance(address, ctx.config.network, ctx.config.usdc);
     }
     return balanceOf(address);
   }

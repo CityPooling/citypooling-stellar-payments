@@ -9,10 +9,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Booking } from "@/domain/types";
 import { PLATFORM_ADDRESS, USER_IDS } from "@/mocks/fixtures";
 import { useDemoStore } from "@/store/demo-store";
-import { StellarDisputeService } from "./dispute-service";
-import { StellarEscrowService } from "./escrow-service";
+import { netFeeRate, StellarDisputeService } from "./dispute-service";
+import { StellarEscrowService, TW_PROTOCOL_FEE } from "./escrow-service";
 import type { StellarRuntime } from "./runtime";
-import { makeRuntime } from "./test-support";
+import { connectAllWallets, makeRuntime, stubHorizonWithUsdc } from "./test-support";
 import { MockTrustlessWorkClient } from "./trustless-work/mock-client";
 import { MockSignerWallet } from "./wallet";
 
@@ -71,7 +71,11 @@ async function createdEscrowId(rt: StellarRuntime) {
   return data.id;
 }
 
-beforeEach(() => state().reset());
+beforeEach(() => {
+  state().reset();
+  connectAllWallets();
+  return stubHorizonWithUsdc();
+});
 
 describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
   it("recorre create -> fund -> complete -> approve -> release firmando y enviando", async () => {
@@ -102,7 +106,8 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
       "aprobado",
       "liberado",
     ]);
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.5, 7);
+    // El contrato descuenta además el 0,3% de Trustless Work sobre el total.
+    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 1.5 - 1.65 * TW_PROTOCOL_FEE, 4);
     expect(balance(PLATFORM_ADDRESS)).toBeCloseTo(platformBefore + 0.15, 7);
 
     // El estado del cliente de Trustless Work coincide con la proyección.
@@ -137,17 +142,23 @@ describe("flujo on-chain (testnet con cliente mock de Trustless Work)", () => {
     });
     expect(state().escrows[escrowId].status).toBe("en_disputa");
 
+    // En live el reparto suma el total del escrow; el contrato descuenta comisiones.
+    await expect(
+      disputes.resolve({ disputeId: dispute.id, passengerAmount: 1, driverAmount: 0.5, note: "" }),
+    ).rejects.toThrow("tiene que sumar el total");
+
     await disputes.resolve({
       disputeId: dispute.id,
-      passengerAmount: 1,
-      driverAmount: 0.5,
+      passengerAmount: 1.1,
+      driverAmount: 0.55,
       note: "Reparto on-chain",
     });
 
     expect(state().escrows[escrowId].status).toBe("resuelto");
-    // Pasajero: -1.65 (fondeo) +1 (reparto). Conductor: +0.5.
-    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65 + 1, 7);
-    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 0.5, 7);
+    const keep = 1 - netFeeRate(0.15, 1.65);
+    // Pasajero: -1.65 (fondeo) + 1.1 neto de comisiones. Conductor: 0.55 neto.
+    expect(balance(passenger().stellarAddress)).toBeCloseTo(passengerBefore - 1.65 + 1.1 * keep, 4);
+    expect(balance(driver().stellarAddress)).toBeCloseTo(driverBefore + 0.55 * keep, 4);
     const onChain = await rt.tw.getEscrowByContractId(escrowId);
     expect(onChain.flags?.resolved).toBe(true);
   });

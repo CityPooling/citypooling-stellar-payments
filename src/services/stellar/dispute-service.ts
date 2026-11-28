@@ -22,9 +22,18 @@ import {
   recordTransaction,
   round,
 } from "../mock/ledger";
+import { TW_PROTOCOL_FEE } from "./escrow-service";
 import { runOnChain } from "./on-chain";
 import { getStellarRuntime, type StellarRuntime } from "./runtime";
 import { txExplorerUrl } from "./stellar-utils";
+
+/**
+ * Fracción que el contrato descuenta de cada distribución: la comisión de la
+ * plataforma (en proporción al monto) más el 0,3% de Trustless Work.
+ */
+export function netFeeRate(platformFee: number, amount: number): number {
+  return (amount > 0 ? platformFee / amount : 0) + TW_PROTOCOL_FEE;
+}
 
 function getDisputeOrThrow(disputeId: string): Dispute {
   const dispute = useDemoStore.getState().disputes[disputeId];
@@ -76,6 +85,18 @@ export class StellarDisputeService implements DisputeService {
       throw new Error("El reparto supera el monto del escrow");
     }
     const rt = await this.runtime();
+    const live = rt.config.mode.trustlessWork === "testnet";
+    // El contrato exige que las distribuciones sumen el balance del escrow
+    // (DistributionsMustEqualEscrowBalance) y después descuenta de cada parte la
+    // comisión de la plataforma y el 0,3% de Trustless Work.
+    if (live && Math.abs(total - current.amount) > 1e-6) {
+      throw new Error(
+        `El reparto tiene que sumar el total del escrow (${current.amount} USDC); las comisiones las descuenta el contrato.`,
+      );
+    }
+    const feeRate = live ? netFeeRate(current.platformFee, current.amount) : 0;
+    const passengerNet = round(passengerAmount * (1 - feeRate));
+    const driverNet = round(driverAmount * (1 - feeRate));
     const distributions = [
       { address: current.roles.approver, amount: passengerAmount },
       { address: current.roles.receiver, amount: driverAmount },
@@ -91,25 +112,27 @@ export class StellarDisputeService implements DisputeService {
       current.roles.disputeResolver,
     );
 
-    const platformShare = round(current.amount - total);
-    if (passengerAmount > 0) {
-      moveFunds(current.roles.approver, passengerAmount);
+    const platformShare = live
+      ? round(total * (current.platformFee / current.amount))
+      : round(current.amount - total);
+    if (passengerNet > 0) {
+      moveFunds(current.roles.approver, passengerNet);
       recordTransaction({
         address: current.roles.approver,
         type: "resolucion_disputa",
-        amount: passengerAmount,
+        amount: passengerNet,
         description: "Resolución de disputa",
         txHash,
         bookingId: current.bookingId,
         escrowId: current.id,
       });
     }
-    if (driverAmount > 0) {
-      moveFunds(current.roles.receiver, driverAmount);
+    if (driverNet > 0) {
+      moveFunds(current.roles.receiver, driverNet);
       recordTransaction({
         address: current.roles.receiver,
         type: "resolucion_disputa",
-        amount: driverAmount,
+        amount: driverNet,
         description: "Resolución de disputa",
         txHash,
         bookingId: current.bookingId,
@@ -121,7 +144,14 @@ export class StellarDisputeService implements DisputeService {
     const resolved = saveDispute({
       ...dispute,
       status: "resuelta",
-      resolution: { passengerAmount, driverAmount, note, txHash, resolvedAt: new Date().toISOString() },
+      // Lo que efectivamente recibe cada parte (neto de comisiones en live).
+      resolution: {
+        passengerAmount: passengerNet,
+        driverAmount: driverNet,
+        note,
+        txHash,
+        resolvedAt: new Date().toISOString(),
+      },
     });
     return { txHash, explorerUrl: txExplorerUrl(rt.config.explorerBase, txHash), data: resolved };
   }

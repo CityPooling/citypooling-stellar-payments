@@ -1,13 +1,14 @@
 /**
- * Cableado del lado del cliente: decide, según la config pública del servidor, si
- * cada capa corre contra testnet (real) o mock, y arma los clientes elegidos.
+ * Cableado del lado del cliente para el modo live (Stellar testnet):
  *
- * - Trustless Work: HttpTrustlessWorkClient (testnet) o MockTrustlessWorkClient (mock, en el browser).
- * - Wallet de firma: StellarWalletsKitSigner (testnet) o MockSignerWallet (mock).
- * - Cosmos Pay: HttpCosmosPayProvider (testnet) o null (mock -> PaymentsService acredita local).
+ * - Trustless Work: HttpTrustlessWorkClient (proxy a /api/stellar/tw, con la key en el servidor).
+ * - Wallet de firma: StellarWalletsKitSigner (Varial/Freighter, xBull, Albedo, Rabet,
+ *   LOBSTR, Hana y Cosmos Pay Wallet).
+ * - Cosmos Pay: HttpCosmosPayProvider, o null si el servidor no tiene COSMOS_PAY_API_KEY.
  *
- * La config se lee una sola vez de GET /api/stellar/config y se cachea. Si falla
- * (o estamos en el servidor), caemos a todo-mock, que es el fallback seguro.
+ * La config se lee de GET /api/stellar/config y se cachea. No hay fallback a mock:
+ * si falta configuración, las operaciones fallan con un mensaje que dice qué falta.
+ * Los tests inyectan su runtime con __setStellarRuntimeForTests o por constructor.
  */
 
 import {
@@ -21,7 +22,6 @@ import { HttpCosmosPayProvider } from "./payments/http-provider";
 import type { PaymentProvider } from "./payments/provider";
 import type { TrustlessWorkClient } from "./trustless-work/client";
 import { HttpTrustlessWorkClient } from "./trustless-work/http-client";
-import { MockTrustlessWorkClient } from "./trustless-work/mock-client";
 import { MockSignerWallet, StellarWalletsKitSigner, type SignerWallet } from "./wallet";
 
 export interface StellarRuntime {
@@ -44,70 +44,101 @@ const DEFAULT_PUBLIC_CONFIG: PublicStellarConfig = {
   usdc: { code: "USDC", issuer: DEFAULT_TESTNET_USDC_ISSUER },
 };
 
-// Singletons por sesión de navegador: conservan el estado del escrow mock a lo
-// largo de create -> fund -> ... y la dirección de la wallet mock.
-let sharedMockTw: MockTrustlessWorkClient | null = null;
+// Wallet mock compartida: solo la usan runtimes de prueba en modo mock.
 let sharedMockWallet: MockSignerWallet | null = null;
 let runtimePromise: Promise<StellarRuntime> | null = null;
-
-function mockTw(): MockTrustlessWorkClient {
-  if (!sharedMockTw) sharedMockTw = new MockTrustlessWorkClient();
-  return sharedMockTw;
-}
 
 export function mockWallet(): MockSignerWallet {
   if (!sharedMockWallet) sharedMockWallet = new MockSignerWallet("");
   return sharedMockWallet;
 }
 
+let configPromise: Promise<PublicStellarConfig> | null = null;
+
 async function fetchPublicConfig(): Promise<PublicStellarConfig> {
   if (typeof window === "undefined") return DEFAULT_PUBLIC_CONFIG;
-  try {
-    const res = await fetch("/api/stellar/config", { cache: "no-store" });
-    if (!res.ok) throw new Error(`config ${res.status}`);
-    return (await res.json()) as PublicStellarConfig;
-  } catch (err) {
-    console.warn("[stellar] no se pudo leer /api/stellar/config, se usa todo-mock.", err);
-    return DEFAULT_PUBLIC_CONFIG;
-  }
+  const res = await fetch("/api/stellar/config", { cache: "no-store" });
+  if (!res.ok) throw new Error(`No se pudo leer la configuración de Stellar (${res.status}).`);
+  return (await res.json()) as PublicStellarConfig;
 }
 
-let warnedMock = false;
+/**
+ * Arma el runtime live. Sin fallback silencioso a mock: si el servidor no tiene
+ * la key de Trustless Work, cualquier operación falla diciendo qué falta.
+ * Cosmos Pay es independiente: sin su key, `cosmos` queda null y las recargas
+ * fallan con su propio mensaje (ver payments-service).
+ */
+// Una sola wallet real por pestaña: la comparten la conexión y la firma.
+let sharedSigner: StellarWalletsKitSigner | null = null;
+
+function liveSigner(config: PublicStellarConfig): StellarWalletsKitSigner {
+  if (!sharedSigner) {
+    sharedSigner = new StellarWalletsKitSigner(config.networkPassphrase, {
+      // NEXT_PUBLIC_*: Next lo reemplaza en el build, así que tiene que leerse literal.
+      cosmosWalletUrl: process.env.NEXT_PUBLIC_COSMOS_WALLET_URL || undefined,
+    });
+  }
+  return sharedSigner;
+}
 
 function buildRuntime(config: PublicStellarConfig): StellarRuntime {
-  const twTestnet = config.mode.trustlessWork === "testnet";
-  const cosmosTestnet = config.mode.cosmosPay === "testnet";
-  if (!twTestnet && !warnedMock && typeof window !== "undefined") {
-    warnedMock = true;
-    console.warn(
-      "[stellar] NEXT_PUBLIC_SERVICES=stellar pero la capa de escrow corre en modo MOCK " +
-        "(falta TRUSTLESS_WORK_API_KEY en el servidor). No hay transacciones Stellar reales.",
+  if (config.mode.trustlessWork !== "testnet") {
+    throw new Error(
+      "La app no está configurada para operar en Stellar: falta TRUSTLESS_WORK_API_KEY en el servidor.",
     );
   }
   return {
     config,
-    tw: twTestnet ? new HttpTrustlessWorkClient() : mockTw(),
-    wallet: twTestnet ? new StellarWalletsKitSigner(config.networkPassphrase) : mockWallet(),
-    cosmos: cosmosTestnet ? new HttpCosmosPayProvider("testnet") : null,
+    tw: new HttpTrustlessWorkClient(),
+    wallet: liveSigner(config),
+    cosmos: config.mode.cosmosPay === "testnet" ? new HttpCosmosPayProvider("testnet") : null,
   };
 }
 
-/** Devuelve el runtime (cacheado). Primera llamada lee la config del servidor. */
-export function getStellarRuntime(): Promise<StellarRuntime> {
-  if (!runtimePromise) {
-    runtimePromise = fetchPublicConfig().then(buildRuntime);
-  }
-  return runtimePromise;
+/** Lo que necesita la conexión de wallet: la red y el firmante. */
+export interface WalletContext {
+  config: PublicStellarConfig;
+  wallet: SignerWallet;
 }
 
-/** Config pública ya resuelta (para el indicador de modo en la UI). */
-export async function getStellarPublicConfig(): Promise<PublicStellarConfig> {
-  return (await getStellarRuntime()).config;
+/**
+ * Contexto para conectar la wallet y leer saldos. A diferencia del runtime, no
+ * exige las keys de Trustless Work ni de Cosmos Pay: conectar y ver el saldo
+ * real solo necesitan la red.
+ */
+export async function getWalletContext(): Promise<WalletContext> {
+  const config = await getStellarPublicConfig();
+  return { config, wallet: liveSigner(config) };
+}
+
+/** Config pública (cacheada). No falla por falta de keys: la usa el indicador de modo. */
+export function getStellarPublicConfig(): Promise<PublicStellarConfig> {
+  if (!configPromise) {
+    configPromise = fetchPublicConfig().catch((err) => {
+      configPromise = null; // reintentar en la próxima llamada
+      throw err;
+    });
+  }
+  return configPromise;
+}
+
+/** Devuelve el runtime live (cacheado). Falla con un mensaje claro si falta configuración. */
+export function getStellarRuntime(): Promise<StellarRuntime> {
+  if (!runtimePromise) {
+    runtimePromise = getStellarPublicConfig()
+      .then(buildRuntime)
+      .catch((err) => {
+        runtimePromise = null;
+        throw err;
+      });
+  }
+  return runtimePromise;
 }
 
 /** Permite inyectar un runtime (tests) y resetear la cache. */
 export function __setStellarRuntimeForTests(runtime: StellarRuntime | null): void {
   runtimePromise = runtime ? Promise.resolve(runtime) : null;
-  sharedMockTw = null;
+  configPromise = runtime ? Promise.resolve(runtime.config) : null;
   sharedMockWallet = null;
+  sharedSigner = null;
 }

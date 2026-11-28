@@ -6,20 +6,21 @@ import { ArrowDown, Info, Plus, ReceiptText } from "lucide-react";
 import { HowPaymentWorks } from "@/components/wallet/how-payment-works";
 import { TransactionRow } from "@/components/wallet/transaction-row";
 import { WalletCard } from "@/components/wallet/wallet-card";
-import { useBalance, useCurrentUser, heldAsPassenger, pendingAsDriver } from "@/data/hooks";
+import { useCurrentUser, useWalletAddress, useWalletBalance, heldAsPassenger, pendingAsDriver } from "@/data/hooks";
 import { formatArs, formatUsdc } from "@/lib/format";
 import { useDemoStore } from "@/store/demo-store";
 
 export default function SaldoPage() {
   const user = useCurrentUser();
-  const balance = useBalance(user.stellarAddress);
+  const address = useWalletAddress(user);
+  const balance = useWalletBalance(address);
   const escrows = useDemoStore((s) => s.escrows);
   const allTransactions = useDemoStore((s) => s.transactions);
   const [explainer, setExplainer] = useState(false);
 
-  const held = heldAsPassenger(escrows, user.stellarAddress);
-  const toCollect = pendingAsDriver(escrows, user.stellarAddress);
-  const transactions = allTransactions.filter((t) => t.address === user.stellarAddress);
+  const held = heldAsPassenger(escrows, address);
+  const toCollect = pendingAsDriver(escrows, address);
+  const transactions = allTransactions.filter((t) => t.address === address);
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-6 pb-8">

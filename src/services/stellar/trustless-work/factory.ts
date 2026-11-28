@@ -1,29 +1,22 @@
 /**
- * Elige el cliente REST real o el mock en memoria según la config del servidor, y
- * hace muy visible el modo mock con un warning de consola una sola vez.
- * Se usa del lado del SERVIDOR (dentro de /api/stellar/tw).
+ * Cliente de Trustless Work del lado del SERVIDOR (dentro de /api/stellar/tw).
+ *
+ * La app es live: sin TRUSTLESS_WORK_API_KEY no hay escrow posible, así que en
+ * vez de simular respondemos un error que dice qué falta configurar. El cliente
+ * mock en memoria (mock-client.ts) queda solo para los tests.
  */
 
 import type { ServerConfig } from "../config";
 import type { TrustlessWorkClient } from "./client";
-import { MockTrustlessWorkClient } from "./mock-client";
-import { RestTrustlessWorkClient } from "./rest-client";
-
-let warned = false;
-// Una sola instancia mock por proceso para conservar estado entre requests.
-let sharedMock: MockTrustlessWorkClient | null = null;
+import { RestTrustlessWorkClient, TrustlessWorkApiError } from "./rest-client";
 
 export function getTrustlessWorkClient(cfg: ServerConfig): TrustlessWorkClient {
-  if (cfg.trustlessWork.mode === "testnet" && cfg.trustlessWork.apiKey) {
-    return new RestTrustlessWorkClient(cfg.trustlessWork.apiUrl, cfg.trustlessWork.apiKey);
-  }
-  if (!warned) {
-    console.warn(
-      "[stellar] TRUSTLESS_WORK_API_KEY no está seteada: la capa de escrow corre en modo MOCK. " +
-        "No se crean transacciones Stellar reales. Seteá la key para usar testnet.",
+  if (!cfg.trustlessWork.apiKey) {
+    throw new TrustlessWorkApiError(
+      "Trustless Work no está configurado en el servidor: falta TRUSTLESS_WORK_API_KEY.",
+      503,
+      null,
     );
-    warned = true;
   }
-  if (!sharedMock) sharedMock = new MockTrustlessWorkClient();
-  return sharedMock;
+  return new RestTrustlessWorkClient(cfg.trustlessWork.apiUrl, cfg.trustlessWork.apiKey);
 }

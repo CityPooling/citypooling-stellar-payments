@@ -7,15 +7,19 @@
  *   - approver        = pasajero    : aprueba que el viaje se realizó.
  *   - serviceProvider = conductor   : presta el servicio y marca el hito hecho.
  *   - receiver        = conductor   : recibe el USDC al liberarse.
- *   - releaseSigner   = CityPooling : firma la liberación (aprobación automática
- *                                     diferida al vencer el período de seguridad).
- *   - disputeResolver = CityPooling : árbitro neutral de disputas.
+ *   - releaseSigner   = pasajero    : al confirmar el viaje aprueba y libera en el
+ *                                     mismo flujo, con su propia wallet.
+ *   - disputeResolver = CityPooling : árbitro neutral de disputas (el admin firma
+ *                                     con la wallet de la plataforma).
  *   - platformAddress = CityPooling : dueña del escrow y cobra la comisión.
  *
- * NOTA de diseño: el brief sugería releaseSigner = pasajero (no custodial). El
- * scaffold en cambio modela a CityPooling como release signer (coincide con el
- * "período de seguridad" actual, que es una aprobación automática firmada por la
- * plataforma). Seguimos el scaffold, como pide la consigna, y lo dejamos anotado.
+ * NOTA de diseño: el scaffold ponía a CityPooling como releaseSigner (aprobación
+ * automática al vencer el período de seguridad). En live eso no se puede firmar:
+ * la liberación corre en el navegador del pasajero y la clave de la plataforma no
+ * está ahí (el contrato exige release_signer.require_auth()). Volvemos a lo que
+ * sugería el brief: releaseSigner = pasajero, no custodial. Si el pasajero nunca
+ * confirma, el conductor tiene la disputa. Una liberación automática por la
+ * plataforma necesitaría un endpoint de servidor que firme con su clave.
  */
 
 import type { Roles } from "@trustless-work/escrow/types";
@@ -36,7 +40,7 @@ export function buildEscrowRoles(input: BuildRolesInput): EscrowRoles {
     approver: passengerAddress,
     serviceProvider: driverAddress,
     receiver: driverAddress,
-    releaseSigner: platformAddress,
+    releaseSigner: passengerAddress,
     disputeResolver: disputeResolverAddress,
     platformAddress,
   };

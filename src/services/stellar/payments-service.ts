@@ -2,12 +2,13 @@
  * Implementación Stellar de la PaymentsService del scaffold.
  *
  * - topUp (recarga USDC):
- *     - testnet: crea un link de pago REAL de Cosmos Pay (payment-intent) con
+ *     - live: crea un link de pago REAL de Cosmos Pay (payment-intent) con
  *       destino la wallet del usuario; registra la recarga como PENDIENTE y NO
- *       acredita el saldo (la liquidación ocurre al pagar el checkout / webhook).
- *     - mock: acredita el saldo al toque y registra la recarga (como el scaffold mock).
- * - withdraw (retiro / off-ramp): proyección del ledger de la demo en ambos modos.
- *   El off-ramp fiat real de Cosmos Pay no tiene contrato verificado (ítem abierto).
+ *       acredita el saldo (el saldo real se lee de Horizon cuando el pago llega).
+ *       Sin COSMOS_PAY_API_KEY falla con un mensaje claro.
+ *     - runtimes de prueba en mock: acredita el saldo al toque.
+ * - withdraw (retiro / off-ramp): en live falla con un aviso (el off-ramp fiat de
+ *   Cosmos Pay no tiene contrato publicado); en mock, proyección del ledger.
  * - listTransactions: lee del store en ambos modos.
  */
 
@@ -42,6 +43,11 @@ export class StellarPaymentsService implements PaymentsService {
       return { txHash: intent.id, explorerUrl: intent.checkoutUrl, data: transaction };
     }
 
+    if (rt.config.mode.trustlessWork === "testnet") {
+      // Live sin Cosmos Pay: no inventamos saldo.
+      throw new Error("Las recargas no están configuradas: falta COSMOS_PAY_API_KEY en el servidor.");
+    }
+
     const txHash = randomHash();
     moveFunds(address, amount);
     const transaction = recordTransaction({
@@ -57,6 +63,12 @@ export class StellarPaymentsService implements PaymentsService {
   async withdraw(address: string, amount: number): Promise<TxResult<Transaction>> {
     if (amount <= 0) throw new Error("El monto tiene que ser mayor a 0");
     const rt = await this.runtime();
+    if (rt.config.mode.trustlessWork === "testnet") {
+      // El off-ramp a pesos de Cosmos Pay no tiene contrato publicado: no simulamos el retiro.
+      throw new Error(
+        "El retiro a pesos todavía no está disponible. Tus USDC están en tu wallet: podés moverlos desde ahí.",
+      );
+    }
     const txHash = randomHash();
     moveFunds(address, -amount);
     const transaction = recordTransaction({

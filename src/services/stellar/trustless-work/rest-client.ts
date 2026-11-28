@@ -36,6 +36,23 @@ export class TrustlessWorkApiError extends Error {
   }
 }
 
+/**
+ * Mensaje legible de un error de Trustless Work. La API es NestJS: `message`
+ * puede venir como string o como array (errores de validación), y los errores
+ * de negocio del contrato llegan como 500 con el detalle en `message`.
+ */
+export function twErrorMessage(status: number, body: unknown): string {
+  const raw = (body as { message?: unknown } | undefined)?.message;
+  const detail = Array.isArray(raw) ? raw.join(" · ") : typeof raw === "string" ? raw : "";
+  if (status === 401 || status === 403) {
+    return "Trustless Work rechazó la API key (TRUSTLESS_WORK_API_KEY inválida o de otra red).";
+  }
+  if (status === 429) {
+    return "Trustless Work limitó las requests (50 por minuto). Esperá un momento y reintentá.";
+  }
+  return detail || `Falló la request a Trustless Work (${status})`;
+}
+
 export class RestTrustlessWorkClient implements TrustlessWorkClient {
   private readonly baseUrl: string;
 
@@ -75,10 +92,7 @@ export class RestTrustlessWorkClient implements TrustlessWorkClient {
     }
 
     if (!res.ok) {
-      const msg =
-        (parsed as { message?: string })?.message ??
-        `Falló la request a Trustless Work (${res.status})`;
-      throw new TrustlessWorkApiError(msg, res.status, parsed);
+      throw new TrustlessWorkApiError(twErrorMessage(res.status, parsed), res.status, parsed);
     }
     return parsed as T;
   }

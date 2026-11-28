@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Booking, Role, User } from "@/domain/types";
-import { createSeed, USER_IDS, type DemoData } from "@/mocks/fixtures";
+import { createLiveSeed, createSeed, USER_IDS, type DemoData } from "@/mocks/fixtures";
 import type { WalletConnection } from "@/services/interfaces";
 
 interface DemoState extends DemoData {
@@ -15,6 +15,10 @@ interface DemoState extends DemoData {
   updateBooking: (id: string, patch: Partial<Booking>) => void;
   reset: () => void;
 }
+
+// Misma regla que services/index.ts (no se importa de ahí para no armar un ciclo).
+const seed = (): DemoData =>
+  process.env.NEXT_PUBLIC_SERVICES === "mock" ? createSeed() : createLiveSeed();
 
 const initialSession = {
   role: "pasajero" as Role,
@@ -29,18 +33,19 @@ const initialSession = {
 export const useDemoStore = create<DemoState>()(
   persist(
     (set) => ({
-      ...createSeed(),
+      ...seed(),
       ...initialSession,
       setRole: (role) => set({ role }),
       addBooking: (booking) => set((s) => ({ bookings: [...s.bookings, booking] })),
       updateBooking: (id, patch) =>
         set((s) => ({ bookings: s.bookings.map((b) => (b.id === id ? { ...b, ...patch } : b)) })),
-      reset: () => set({ ...createSeed(), ...initialSession }),
+      reset: () => set({ ...seed(), ...initialSession }),
     }),
     {
       name: "cp-stellar-demo",
-      version: 2,
-      migrate: () => ({ ...createSeed(), ...initialSession }) as unknown as DemoState,
+      // v3: modo live. Descarta lo guardado con el seed simulado (escrows y saldos inventados).
+      version: 3,
+      migrate: () => ({ ...seed(), ...initialSession }) as unknown as DemoState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
     },
@@ -54,4 +59,27 @@ export function selectCurrentUser(state: DemoState): User {
 
 export function getCurrentUser(): User {
   return selectCurrentUser(useDemoStore.getState());
+}
+
+/**
+ * Dirección Stellar con la que opera un usuario: la de su wallet conectada si la
+ * conectó, o la de los fixtures si no. En modo mock coinciden (la wallet simulada
+ * devuelve la dirección del fixture); en testnet la del fixture es inventada y no
+ * existe on-chain, así que todo lo que firma, consulta saldo o arma un escrow
+ * tiene que pasar por acá.
+ */
+export function selectWalletAddress(state: Pick<DemoState, "walletByUser">, user: User): string {
+  return state.walletByUser[user.id]?.address ?? user.stellarAddress;
+}
+
+export function getWalletAddress(user: User): string {
+  return selectWalletAddress(useDemoStore.getState(), user);
+}
+
+/** Busca el usuario dueño de una dirección, sea la del fixture o la de su wallet conectada. */
+export function findUserByAddress(
+  state: Pick<DemoState, "users" | "walletByUser">,
+  address: string,
+): User | undefined {
+  return state.users.find((u) => u.stellarAddress === address || state.walletByUser[u.id]?.address === address);
 }

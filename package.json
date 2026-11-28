@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cosmosapp/pay_sdk": "^2.5.0",
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
+    "@stellar/stellar-sdk": "^17.4.0",
     "@trustless-work/escrow": "^3.0.5",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.82.0",

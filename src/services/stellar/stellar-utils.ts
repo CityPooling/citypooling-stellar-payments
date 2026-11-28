@@ -1,7 +1,8 @@
 /**
- * Helpers Stellar sin dependencias pesadas, compartidos por servidor y cliente.
- * No metemos @stellar/stellar-sdk: la construcción de XDR la hace Trustless Work
- * y el saldo on-chain lo leemos por REST de Horizon con fetch.
+ * Helpers Stellar livianos, compartidos por servidor y cliente. La construcción
+ * de XDR la hace Trustless Work y el saldo on-chain lo leemos por REST de Horizon
+ * con fetch. @stellar/stellar-sdk se importa dinámicamente solo para sacar el
+ * hash de una transacción firmada.
  */
 
 import { HORIZON_URL, type StellarNetwork } from "./config";
@@ -51,23 +52,57 @@ interface HorizonBalance {
   balance: string;
 }
 
+/** Estado USDC de una cuenta: si existe en la red, si tiene trustline y cuánto tiene. */
+export type UsdcAccountState =
+  | { kind: "no-account" }
+  | { kind: "no-trustline" }
+  | { kind: "ok"; balance: number };
+
+/** Lee la cuenta por REST de Horizon y distingue cuenta inexistente, sin trustline y saldo. */
+export async function fetchUsdcAccountState(
+  address: string,
+  network: StellarNetwork,
+  usdc: { code: string; issuer: string },
+): Promise<UsdcAccountState> {
+  const res = await fetch(`${HORIZON_URL[network]}/accounts/${address}`, {
+    cache: "no-store",
+  });
+  if (res.status === 404) return { kind: "no-account" };
+  if (!res.ok) throw new Error(`Horizon respondió ${res.status}`);
+  const data = (await res.json()) as { balances?: HorizonBalance[] };
+  const match = (data.balances ?? []).find(
+    (b) => b.asset_code === usdc.code && b.asset_issuer === usdc.issuer,
+  );
+  return match ? { kind: "ok", balance: Number(match.balance) } : { kind: "no-trustline" };
+}
+
 /**
- * Lee el saldo USDC real de una cuenta por REST de Horizon. Devuelve 0 si la
- * cuenta no existe o no tiene la trustline. Funciona en el navegador (fetch).
+ * Saldo USDC real de una cuenta. Devuelve 0 si la cuenta no existe o no tiene la
+ * trustline. Funciona en el navegador (fetch).
  */
 export async function fetchUsdcBalance(
   address: string,
   network: StellarNetwork,
   usdc: { code: string; issuer: string },
 ): Promise<number> {
-  const res = await fetch(`${HORIZON_URL[network]}/accounts/${address}`, {
-    cache: "no-store",
-  });
-  if (res.status === 404) return 0;
-  if (!res.ok) throw new Error(`Horizon respondió ${res.status}`);
-  const data = (await res.json()) as { balances?: HorizonBalance[] };
-  const match = (data.balances ?? []).find(
-    (b) => b.asset_code === usdc.code && b.asset_issuer === usdc.issuer,
-  );
-  return match ? Number(match.balance) : 0;
+  const state = await fetchUsdcAccountState(address, network, usdc);
+  return state.kind === "ok" ? state.balance : 0;
+}
+
+/**
+ * Hash real (hex) de una transacción firmada, para el link al explorer. Carga
+ * @stellar/stellar-sdk recién acá (solo cliente, solo al enviar). Si el XDR no
+ * es una transacción Stellar (runtimes de prueba), devuelve undefined.
+ */
+export async function txHashFromSignedXdr(
+  signedXdr: string,
+  networkPassphrase: string,
+): Promise<string | undefined> {
+  try {
+    const { TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const bytes: Uint8Array = TransactionBuilder.fromXDR(signedXdr, networkPassphrase).hash();
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return undefined;
+  }
 }

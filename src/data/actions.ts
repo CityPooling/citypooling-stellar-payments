@@ -3,8 +3,8 @@
 import type { TxStep } from "@/components/tx/tx-progress";
 import type { Booking, DisputeReason, Trip, User } from "@/domain/types";
 import { formatUsdc } from "@/lib/format";
-import { services } from "@/services";
-import { useDemoStore } from "@/store/demo-store";
+import { services, servicesMode } from "@/services";
+import { getWalletAddress, useDemoStore } from "@/store/demo-store";
 import { activeBookingsForTrip } from "./hooks";
 
 export const SERVICE_FEE_RATE = 0.1;
@@ -48,10 +48,12 @@ export function requestSeatSteps(trip: Trip, passenger: User, driver: User): { s
       label: "Creando el escrow de la reserva",
       run: async () => {
         if (!state().bookings.some((b) => b.id === booking.id)) state().addBooking(booking);
+        // Se resuelven acá (no al armar los pasos) porque el paso anterior puede
+        // haber recién conectado la wallet del pasajero.
         const result = await services.escrow.create({
           booking,
-          passengerAddress: passenger.stellarAddress,
-          driverAddress: driver.stellarAddress,
+          passengerAddress: getWalletAddress(passenger),
+          driverAddress: getWalletAddress(driver),
         });
         escrowId = result.data.id;
         return result;
@@ -139,7 +141,7 @@ export function openDisputeSteps(
       run: async () => {
         const result = await services.disputes.open({
           escrowId: booking.escrowId!,
-          openedBy: openedBy.stellarAddress,
+          openedBy: getWalletAddress(openedBy),
           reason,
           description,
           evidenceUrls,
@@ -163,13 +165,19 @@ export function resolveDisputeSteps(disputeId: string, passengerAmount: number, 
 export function topUpSteps(user: User, amount: number): TxStep[] {
   return [
     ...ensureWalletStep(),
-    { label: `Acreditando ${formatUsdc(amount)} con Cosmos Pay`, run: () => services.payments.topUp(user.stellarAddress, amount) },
+    {
+      label:
+        servicesMode === "stellar"
+          ? `Creando el link de pago de ${formatUsdc(amount)} en Cosmos Pay`
+          : `Acreditando ${formatUsdc(amount)} con Cosmos Pay`,
+      run: () => services.payments.topUp(getWalletAddress(user), amount),
+    },
   ];
 }
 
 export function withdrawSteps(user: User, amount: number): TxStep[] {
   return [
     ...ensureWalletStep(),
-    { label: `Retirando ${formatUsdc(amount)}`, run: () => services.payments.withdraw(user.stellarAddress, amount) },
+    { label: `Retirando ${formatUsdc(amount)}`, run: () => services.payments.withdraw(getWalletAddress(user), amount) },
   ];
 }

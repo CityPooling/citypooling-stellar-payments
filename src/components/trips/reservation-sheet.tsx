@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DollarSign, Info, Lock, Send, Tag, Wallet, X } from "lucide-react";
 import type { Trip, User } from "@/domain/types";
 import { quoteBooking, requestSeatSteps } from "@/data/actions";
-import { useBalance, useCurrentUser } from "@/data/hooks";
+import { useCurrentUser, useWalletAddress, useWalletBalance } from "@/data/hooks";
 import { formatUsdc, shortAddress } from "@/lib/format";
 import { services } from "@/services";
 import { useDemoStore } from "@/store/demo-store";
@@ -17,7 +17,7 @@ import { HowPaymentWorks } from "@/components/wallet/how-payment-works";
 export function ReservationSheet({ trip, driver, onClose }: { trip: Trip; driver: User; onClose: () => void }) {
   const router = useRouter();
   const passenger = useCurrentUser();
-  const balance = useBalance(passenger.stellarAddress);
+  const balance = useWalletBalance(useWalletAddress(passenger));
   useDemoStore((s) => s.walletByUser);
   const wallet = services.wallet.getConnection();
   const quote = quoteBooking(trip);

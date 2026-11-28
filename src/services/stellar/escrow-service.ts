@@ -16,7 +16,7 @@
 
 import type { Escrow, EscrowEventType, TxResult } from "@/domain/types";
 import { PLATFORM_ADDRESS } from "@/mocks/fixtures";
-import { useDemoStore } from "@/store/demo-store";
+import { findUserByAddress, useDemoStore } from "@/store/demo-store";
 import type { CreateEscrowInput, EscrowService } from "../interfaces";
 import {
   appendEvent,
@@ -28,22 +28,79 @@ import {
   round,
   saveEscrow,
 } from "../mock/ledger";
-import { runOnChain } from "./on-chain";
+import { runOnChain, signAndSend } from "./on-chain";
 import { buildEscrowRoles, toTrustlessWorkRoles } from "./roles";
 import { getStellarRuntime, type StellarRuntime } from "./runtime";
-import { contractExplorerUrl } from "./stellar-utils";
+import { contractExplorerUrl, fetchUsdcAccountState } from "./stellar-utils";
 
 const TRIP_MILESTONE_DESCRIPTION = "Viaje de CityPooling realizado";
 const MILESTONE_INDEX = "0";
 const MILESTONE_DONE_STATUS = "Completed";
+/** Comisión de protocolo de Trustless Work (0,3%), descontada por el contrato al liberar o resolver. */
+export const TW_PROTOCOL_FEE = 0.003;
 
-function round4(n: number): number {
-  return Math.round(n * 1e4) / 1e4;
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Antes de desplegar: todas las partes tienen que existir en la red y tener la
+ * trustline de USDC (lo exige Trustless Work), y el pasajero tiene que tener saldo
+ * para fondear. Sin esto el deploy o el fondeo fallan con errores crípticos.
+ */
+async function assertUsdcReady(
+  rt: StellarRuntime,
+  parties: { address: string; who: string; minBalance?: number }[],
+): Promise<void> {
+  const usdc = rt.config.usdc.code;
+  for (const p of parties) {
+    const state = await fetchUsdcAccountState(p.address, rt.config.network, rt.config.usdc);
+    if (state.kind === "no-account") {
+      throw new Error(`${p.who} no existe en Stellar ${rt.config.network}: hay que fondearla con XLM (Friendbot en testnet).`);
+    }
+    if (state.kind === "no-trustline") {
+      throw new Error(`${p.who} no tiene la trustline de ${usdc}: agregala en la wallet para poder operar.`);
+    }
+    if (p.minBalance !== undefined && state.balance + 1e-9 < p.minBalance) {
+      throw new Error(
+        `${p.who} tiene ${state.balance} ${usdc} y la reserva necesita ${p.minBalance} ${usdc}. Cargá saldo primero.`,
+      );
+    }
+  }
 }
 
 function counterpartName(address: string): string {
-  const user = useDemoStore.getState().users.find((u) => u.stellarAddress === address);
+  const user = findUserByAddress(useDemoStore.getState(), address);
   return user ? `${user.firstName} ${user.lastName.charAt(0)}.` : "otro usuario";
+}
+
+/**
+ * En testnet cada parte del escrow tiene que ser una cuenta real: la de una wallet
+ * conectada. Las direcciones de los fixtures son inventadas (Trustless Work las
+ * rechaza y nadie puede firmar por ellas), así que cortamos antes con un mensaje
+ * que dice qué hacer.
+ */
+export function assertRealParties(passengerAddress: string, driverAddress: string): void {
+  const connected = new Set(
+    Object.values(useDemoStore.getState().walletByUser)
+      .filter((c): c is NonNullable<typeof c> => !!c)
+      .map((c) => c.address),
+  );
+  if (!connected.has(passengerAddress)) {
+    throw new Error("Conectá tu wallet antes de reservar: el escrow se firma con tu cuenta Stellar.");
+  }
+  if (!connected.has(driverAddress)) {
+    throw new Error(
+      "El conductor todavía no conectó su wallet. En los controles de demo elegí «Conductor», " +
+        "conectá su wallet en Saldo y volvé a intentar.",
+    );
+  }
+  if (passengerAddress === driverAddress) {
+    throw new Error(
+      "El pasajero y el conductor tienen conectada la misma cuenta. Usá dos cuentas distintas " +
+        "en tu wallet: si no, el que cobra es el mismo que aprueba el viaje.",
+    );
+  }
 }
 
 export class StellarEscrowService implements EscrowService {
@@ -76,7 +133,19 @@ export class StellarEscrowService implements EscrowService {
     let txHash = randomHash();
 
     if (rt.config.mode.trustlessWork === "testnet") {
-      const twFeePct = amount > 0 ? round4((feeAbs / amount) * 100) : 0;
+      if (!rt.config.platformAddress) {
+        throw new Error(
+          "Falta PLATFORM_ADDRESS en el servidor: sin la cuenta de CityPooling no se puede crear el escrow.",
+        );
+      }
+      assertRealParties(passengerAddress, driverAddress);
+      await assertUsdcReady(rt, [
+        { address: passengerAddress, who: "Tu cuenta", minBalance: amount },
+        { address: driverAddress, who: "La cuenta del conductor" },
+        { address: platformAddress, who: "La cuenta de CityPooling (PLATFORM_ADDRESS)" },
+      ]);
+      // Trustless Work guarda la comisión en puntos básicos: va con 2 decimales.
+      const twFeePct = amount > 0 ? round2((feeAbs / amount) * 100) : 0;
       const deployRes = await rt.tw.deploySingleRelease({
         signer: passengerAddress,
         engagementId: booking.id,
@@ -88,13 +157,15 @@ export class StellarEscrowService implements EscrowService {
         trustline: { symbol: rt.config.usdc.code, address: rt.config.usdc.issuer },
         milestones: [{ description: TRIP_MILESTONE_DESCRIPTION }],
       });
-      const xdr = deployRes.unsignedTransaction;
-      if (!xdr) throw new Error("Trustless Work no devolvió el XDR del deploy.");
-      const signed = await rt.wallet.signTransaction(xdr, { address: passengerAddress });
-      const submit = await rt.tw.sendTransaction(signed);
-      if (submit.status !== "SUCCESS") throw new Error(submit.message || "Falló el deploy del escrow.");
-      contractId = submit.contractId ?? deployRes.contractId;
-      txHash = randomHash();
+      const sent = await signAndSend(rt, deployRes.unsignedTransaction, passengerAddress);
+      const deployedId = sent.contractId ?? deployRes.contractId;
+      if (!deployedId) {
+        throw new Error(
+          `El escrow se desplegó (tx ${sent.txHash}) pero Trustless Work no devolvió el contractId.`,
+        );
+      }
+      contractId = deployedId;
+      txHash = sent.txHash;
     }
 
     const now = new Date().toISOString();
@@ -155,6 +226,8 @@ export class StellarEscrowService implements EscrowService {
           contractId: current.contractId,
           milestoneIndex: MILESTONE_INDEX,
           newStatus: MILESTONE_DONE_STATUS,
+          // Obligatorio según el Swagger de Trustless Work (el SDK lo tipa opcional).
+          newEvidence: `Viaje ${current.bookingId} realizado (marcado por el conductor).`,
           serviceProvider: current.roles.serviceProvider,
         }),
       current.roles.serviceProvider,
@@ -194,7 +267,10 @@ export class StellarEscrowService implements EscrowService {
         }),
       current.roles.releaseSigner,
     );
-    const driverAmount = round(current.amount - current.platformFee);
+    // El contrato le paga al receptor amount − comisión de plataforma − 0,3% de
+    // Trustless Work (este último solo existe on-chain).
+    const protocolFee = rt.config.mode.trustlessWork === "testnet" ? round(current.amount * TW_PROTOCOL_FEE) : 0;
+    const driverAmount = round(current.amount - current.platformFee - protocolFee);
     moveFunds(current.roles.receiver, driverAmount);
     moveFunds(current.roles.platformAddress, current.platformFee);
     recordTransaction({

@@ -83,7 +83,7 @@ describe("escrow (modo mock)", () => {
       approver: passenger().stellarAddress,
       serviceProvider: driver().stellarAddress,
       receiver: driver().stellarAddress,
-      releaseSigner: PLATFORM_ADDRESS,
+      releaseSigner: passenger().stellarAddress,
       disputeResolver: PLATFORM_ADDRESS,
       platformAddress: PLATFORM_ADDRESS,
     });

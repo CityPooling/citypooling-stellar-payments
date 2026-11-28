@@ -24,7 +24,7 @@ import { useDemoStore } from "@/store/demo-store";
 import { StellarDisputeService } from "./dispute-service";
 import { StellarEscrowService } from "./escrow-service";
 import type { StellarRuntime } from "./runtime";
-import { AnyXdrWallet, makeRuntime, USDC_ISSUER } from "./test-support";
+import { AnyXdrWallet, connectAllWallets, makeRuntime, stubHorizonWithUsdc, USDC_ISSUER } from "./test-support";
 import type { ResolveDisputePayload, TrustlessWorkClient } from "./trustless-work/client";
 
 const DISPUTE = "GDISPUTEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -153,7 +153,11 @@ async function create(escrow: StellarEscrowService) {
   return data;
 }
 
-beforeEach(() => state().reset());
+beforeEach(() => {
+  state().reset();
+  connectAllWallets();
+  return stubHorizonWithUsdc();
+});
 
 describe("armado de payloads de Trustless Work", () => {
   it("arma el deploy single-release con roles, trustline y fee en porcentaje", async () => {
@@ -165,12 +169,12 @@ describe("armado de payloads de Trustless Work", () => {
     expect(p.signer).toBe(passenger().stellarAddress);
     expect(p.engagementId).toBe("b_payload");
     expect(p.amount).toBe(1.65);
-    // platformFee en PORCENTAJE: 0.15 / 1.65 * 100 ≈ 9.0909
-    expect(p.platformFee).toBeCloseTo(9.0909, 3);
+    // platformFee en PORCENTAJE con 2 decimales (el contrato guarda puntos básicos): 0.15 / 1.65 * 100
+    expect(p.platformFee).toBe(9.09);
     expect(p.roles.approver).toBe(passenger().stellarAddress);
     expect(p.roles.serviceProvider).toBe(driver().stellarAddress);
     expect(p.roles.receiver).toBe(driver().stellarAddress);
-    expect(p.roles.releaseSigner).toBe(PLATFORM_ADDRESS);
+    expect(p.roles.releaseSigner).toBe(passenger().stellarAddress);
     expect(p.roles.disputeResolver).toBe(DISPUTE);
     expect(p.roles.platformAddress).toBe(PLATFORM_ADDRESS);
     expect(p.trustline.symbol).toBe("USDC");
@@ -196,6 +200,9 @@ describe("armado de payloads de Trustless Work", () => {
     expect(c.milestoneIndex).toBe("0");
     expect(typeof c.milestoneIndex).toBe("string");
     expect(c.newStatus).toBe("Completed");
+    // newEvidence es obligatorio en el Swagger aunque el SDK lo tipe opcional.
+    expect(c.newEvidence).toEqual(expect.any(String));
+    expect(c.newEvidence).not.toBe("");
     expect(c.serviceProvider).toBe(driver().stellarAddress);
 
     await escrow.approve(created.id);
@@ -208,7 +215,7 @@ describe("armado de payloads de Trustless Work", () => {
     await escrow.release(created.id);
     expect(client.releasePayload).toEqual({
       contractId: "C1",
-      releaseSigner: PLATFORM_ADDRESS,
+      releaseSigner: passenger().stellarAddress,
     });
   });
 
@@ -229,18 +236,19 @@ describe("armado de payloads de Trustless Work", () => {
       signer: passenger().stellarAddress,
     });
 
+    // Las distribuciones suman el total del escrow (DistributionsMustEqualEscrowBalance).
     await disputes.resolve({
       disputeId: dispute.id,
-      passengerAmount: 1,
-      driverAmount: 0.5,
+      passengerAmount: 1.1,
+      driverAmount: 0.55,
       note: "",
     });
     expect(client.resolvePayload).toEqual({
       contractId: "C1",
       disputeResolver: DISPUTE,
       distributions: [
-        { address: passenger().stellarAddress, amount: 1 },
-        { address: driver().stellarAddress, amount: 0.5 },
+        { address: passenger().stellarAddress, amount: 1.1 },
+        { address: driver().stellarAddress, amount: 0.55 },
       ],
     });
   });
