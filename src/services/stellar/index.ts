@@ -1,34 +1,27 @@
-import type { Services } from "../interfaces";
+/**
+ * Servicios Stellar: implementan las cuatro interfaces de services/interfaces.ts
+ * detrás del mismo contrato que usa el mock, para que las pantallas cambien de
+ * mock -> real solo con NEXT_PUBLIC_SERVICES=stellar.
+ *
+ * Cada servicio decide en runtime si corre contra testnet (si están las API keys
+ * del lado del servidor) o en modo mock (fallback por defecto). El modo se expone
+ * en /api/stellar/config y en el panel de demo.
+ *
+ * Este módulo es seguro de importar en el servidor: Stellar Wallets Kit solo se
+ * importa dinámicamente dentro de los métodos de la wallet (browser-only).
+ */
 
-function notImplemented(method: string): never {
-  throw new Error(`services/stellar: ${method} todavía no está implementado`);
-}
+import type { Services } from "../interfaces";
+import { StellarDisputeService } from "./dispute-service";
+import { StellarEscrowService } from "./escrow-service";
+import { StellarPaymentsService } from "./payments-service";
+import { StellarWalletService } from "./wallet-service";
 
 export const stellarServices: Services = {
-  wallet: {
-    connect: () => notImplemented("wallet.connect"),
-    disconnect: () => notImplemented("wallet.disconnect"),
-    getConnection: () => notImplemented("wallet.getConnection"),
-    getBalance: () => notImplemented("wallet.getBalance"),
-  },
-  escrow: {
-    create: () => notImplemented("escrow.create"),
-    fund: () => notImplemented("escrow.fund"),
-    markCompleted: () => notImplemented("escrow.markCompleted"),
-    approve: () => notImplemented("escrow.approve"),
-    release: () => notImplemented("escrow.release"),
-    refund: () => notImplemented("escrow.refund"),
-    get: () => notImplemented("escrow.get"),
-  },
-  payments: {
-    topUp: () => notImplemented("payments.topUp"),
-    withdraw: () => notImplemented("payments.withdraw"),
-    listTransactions: () => notImplemented("payments.listTransactions"),
-  },
-  disputes: {
-    open: () => notImplemented("disputes.open"),
-    resolve: () => notImplemented("disputes.resolve"),
-    get: () => notImplemented("disputes.get"),
-    list: () => notImplemented("disputes.list"),
-  },
+  wallet: new StellarWalletService(),
+  escrow: new StellarEscrowService(),
+  payments: new StellarPaymentsService(),
+  disputes: new StellarDisputeService(),
 };
+
+export { getStellarPublicConfig } from "./runtime";

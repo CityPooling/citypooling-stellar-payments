@@ -6,6 +6,7 @@ import type { Booking, TxResult } from "@/domain/types";
 import { formatUsdc, shortAddress, shortHash, shortName } from "@/lib/format";
 import { USER_IDS } from "@/mocks/fixtures";
 import { services, servicesMode } from "@/services";
+import { useStellarMode } from "@/services/stellar/use-stellar-mode";
 import { useDemoStore } from "@/store/demo-store";
 import { TopBar } from "@/components/ui/top-bar";
 
@@ -18,6 +19,7 @@ export default function ServiciosPage() {
   const disputes = useDemoStore((s) => s.disputes);
   const trips = useDemoStore((s) => s.trips);
   const addBooking = useDemoStore((s) => s.addBooking);
+  const stellar = useStellarMode();
 
   const [escrowId, setEscrowId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -107,6 +109,28 @@ export default function ServiciosPage() {
           Recorre el ciclo de vida del escrow contra <span className="font-mono font-semibold text-ink">services/{servicesMode}</span>.
           Sirve para validar la implementación de Stellar sin pasar por las pantallas.
         </p>
+
+        {stellar.enabled && (
+          <div
+            className={`rounded-input px-3 py-2 text-xs ${
+              stellar.backend === "testnet" ? "bg-bg-green text-ink" : "bg-red-100 text-error"
+            }`}
+          >
+            {stellar.backend === "testnet" ? (
+              <>
+                Backend <span className="font-mono font-semibold">testnet</span>: las operaciones
+                se firman con la wallet y se envían a Stellar testnet vía Trustless Work.
+              </>
+            ) : stellar.backend === "mock" ? (
+              <>
+                Backend <span className="font-mono font-semibold">mock</span>: sin
+                TRUSTLESS_WORK_API_KEY. El escrow se simula en memoria, no hay transacciones reales.
+              </>
+            ) : (
+              "Leyendo configuración del backend…"
+            )}
+          </div>
+        )}
 
         <section className="grid grid-cols-2 gap-2">
           {[passenger, driver].map((u) => (

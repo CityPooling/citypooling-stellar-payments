@@ -32,14 +32,23 @@ src/
   services/
     interfaces.ts         # WalletService, EscrowService, PaymentsService, DisputeService
     mock/                 # implementación actual (simula la red)
-    stellar/              # a implementar: hoy todos los métodos tiran "no implementado"
+    stellar/              # implementación real: Trustless Work + Stellar Wallets Kit + Cosmos Pay
     index.ts              # elige la implementación con NEXT_PUBLIC_SERVICES
 ```
 
-Las pantallas solo hablan con `services`, nunca con los mocks. Para integrar:
+Las pantallas solo hablan con `services`, nunca con los mocks. Las cuatro
+interfaces ya están implementadas en `src/services/stellar/` (Trustless Work,
+Stellar Wallets Kit y Cosmos Pay). Para usarlas:
 
-1. Implementar las cuatro interfaces de `src/services/interfaces.ts` en `src/services/stellar/`.
-2. Copiar `.env.example` a `.env.local` y poner `NEXT_PUBLIC_SERVICES=stellar`.
+1. Copiar `.env.example` a `.env.local` y poner `NEXT_PUBLIC_SERVICES=stellar`.
+2. Sin API keys, la capa corre en modo mock (fallback por defecto, marcado en el panel de demo y en `/dev/servicios`). Con `TRUSTLESS_WORK_API_KEY` y `COSMOS_PAY_API_KEY` pasa a testnet.
 3. Validar el ciclo completo en `/dev/servicios`, que recorre crear → fondear → completar → aprobar → liberar, más el camino de reembolso y el de disputa.
 
-El ciclo de vida del escrow y los roles (pasajero aprueba, conductor recibe, CityPooling resuelve disputas) están documentados en el plan.
+El ciclo de vida del escrow y los roles (pasajero aprueba, conductor recibe, CityPooling firma la liberación y resuelve disputas) están documentados en el plan.
+
+## Stellar integration
+
+The Stellar payment layer (wallet connect, Trustless Work escrow, Cosmos Pay
+top-ups), its flow, role mapping, env vars, mock vs testnet mode, how to get a
+Trustless Work API key and testnet USDC, and the Cosmos Pay status are documented
+in English in [docs/STELLAR_INTEGRATION.md](docs/STELLAR_INTEGRATION.md).

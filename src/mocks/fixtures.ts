@@ -129,9 +129,12 @@ function path(from: Place, to: Place): [number, number][] {
 }
 
 function isoDay(offsetDays: number): string {
+  // Anclado a UTC para que "mañana" sea siempre estrictamente mayor que el "hoy"
+  // en UTC con el que se comparan los viajes futuros, sin importar la zona horaria
+  // (con setHours local, cerca de la medianoche UTC "mañana" caía en el mismo día).
   const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + offsetDays);
+  d.setUTCHours(12, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + offsetDays);
   return d.toISOString().slice(0, 10);
 }
 
